@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -224,6 +225,15 @@ export class EngagementsService implements OnModuleInit {
     input: CreateInquiryDto,
   ): Promise<InquiryResponse> {
     await this.assertNotOwner(userId, input.propertyId);
+    const existing = await this.inquiries.findOneBy({
+      userId,
+      propertyId: input.propertyId,
+    });
+    if (existing) {
+      throw new ConflictException(
+        'You already sent an inquiry for this listing.',
+      );
+    }
     const row = await this.inquiries.save(
       this.inquiries.create({
         userId,

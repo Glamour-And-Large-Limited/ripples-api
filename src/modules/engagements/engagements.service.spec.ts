@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -105,6 +105,28 @@ describe('EngagementsService inbox', () => {
         message: 'Is this available?',
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('rejects a second inquiry for the same listing', async () => {
+    const service = await createService({
+      properties: {
+        findOne: async () => ({ id: 'property-1', ownerUserId: 'owner-1' }),
+      },
+      inquiries: {
+        findOneBy: async () => ({
+          id: 'inquiry-1',
+          userId: 'seeker-1',
+          propertyId: 'property-1',
+        }),
+      },
+    });
+
+    await expect(
+      service.createInquiry('seeker-1', {
+        propertyId: 'property-1',
+        message: 'Following up again.',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('rejects an offer update for a listing the partner does not own', async () => {
