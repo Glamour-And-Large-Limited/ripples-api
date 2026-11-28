@@ -49,6 +49,21 @@ describe('EngagementsService inbox', () => {
     expect(inbox.offers).toEqual([]);
   });
 
+  it('rejects an inquiry on a listing the caller owns', async () => {
+    const service = await createService({
+      properties: {
+        findOne: async () => ({ id: 'property-1', ownerUserId: 'owner-1' }),
+      },
+    });
+
+    await expect(
+      service.createInquiry('owner-1', {
+        propertyId: 'property-1',
+        message: 'Is this available?',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('rejects an offer update for a listing the partner does not own', async () => {
     const service = await createService({
       offers: {

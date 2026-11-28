@@ -139,6 +139,7 @@ export class EngagementsService {
     userId: string,
     input: CreateInquiryDto,
   ): Promise<InquiryResponse> {
+    await this.assertNotOwner(userId, input.propertyId);
     const row = await this.inquiries.save(
       this.inquiries.create({
         userId,
@@ -161,6 +162,7 @@ export class EngagementsService {
     userId: string,
     input: CreateInspectionDto,
   ): Promise<InspectionResponse> {
+    await this.assertNotOwner(userId, input.propertyId);
     const existing = await this.inspections.findOneBy({
       userId,
       propertyId: input.propertyId,
@@ -201,6 +203,7 @@ export class EngagementsService {
     userId: string,
     input: CreateOfferDto,
   ): Promise<OfferResponse> {
+    await this.assertNotOwner(userId, input.propertyId);
     const existing = await this.offers.findOneBy({
       userId,
       propertyId: input.propertyId,
@@ -239,6 +242,7 @@ export class EngagementsService {
     userId: string,
     input: CreateRentalApplicationDto,
   ): Promise<RentalApplicationResponse> {
+    await this.assertNotOwner(userId, input.propertyId);
     const existing = await this.applications.findOneBy({
       userId,
       propertyId: input.propertyId,
@@ -410,6 +414,17 @@ export class EngagementsService {
         this.listRentalApplications(userId),
       ]);
     return { inquiries, inspections, offers, rentalApplications };
+  }
+
+  private async assertNotOwner(userId: string, propertyId: string) {
+    const property = await this.properties.findOne({
+      where: { id: propertyId },
+      select: { id: true, ownerUserId: true },
+    });
+    if (!property) throw new NotFoundException('Property not found');
+    if (property.ownerUserId === userId) {
+      throw new ForbiddenException('You cannot contact your own listing');
+    }
   }
 
   private async ownedProperty(
