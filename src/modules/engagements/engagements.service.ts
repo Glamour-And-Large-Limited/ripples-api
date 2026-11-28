@@ -1,14 +1,27 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { Property } from '../properties/property.entity.js';
+import { User } from '../users/user.entity.js';
 import type { CreateInquiryDto } from './create-inquiry.dto.js';
 import type { CreateInspectionDto } from './create-inspection.dto.js';
 import type { CreateOfferDto } from './create-offer.dto.js';
 import type { CreateRentalApplicationDto } from './create-rental-application.dto.js';
 import { PropertyInquiry } from './inquiry.entity.js';
-import { PropertyInspection } from './inspection.entity.js';
-import { PropertyOffer } from './offer.entity.js';
-import { PropertyRentalApplication } from './rental-application.entity.js';
+import {
+  PropertyInspection,
+  type InspectionStage,
+} from './inspection.entity.js';
+import { PropertyOffer, type OfferStatus } from './offer.entity.js';
+import {
+  PropertyRentalApplication,
+  type RentalApplicationStatus,
+} from './rental-application.entity.js';
 
 export type InquiryResponse = {
   id: string;
@@ -65,6 +78,46 @@ export type EngagementsSummary = {
   rentalApplications: RentalApplicationResponse[];
 };
 
+export type InboxProperty = {
+  id: string;
+  slug: string;
+  title: string;
+  location: string;
+};
+
+export type InboxSeeker = {
+  id: string;
+  name: string;
+  email: string | null;
+};
+
+export type InboxInquiry = InquiryResponse & {
+  property: InboxProperty;
+  seeker: InboxSeeker;
+};
+
+export type InboxInspection = InspectionResponse & {
+  property: InboxProperty;
+  seeker: InboxSeeker;
+};
+
+export type InboxOffer = OfferResponse & {
+  property: InboxProperty;
+  seeker: InboxSeeker;
+};
+
+export type InboxRentalApplication = RentalApplicationResponse & {
+  property: InboxProperty;
+  seeker: InboxSeeker;
+};
+
+export type PartnerInbox = {
+  inquiries: InboxInquiry[];
+  inspections: InboxInspection[];
+  offers: InboxOffer[];
+  rentalApplications: InboxRentalApplication[];
+};
+
 @Injectable()
 export class EngagementsService {
   constructor(
@@ -76,6 +129,10 @@ export class EngagementsService {
     private readonly offers: Repository<PropertyOffer>,
     @InjectRepository(PropertyRentalApplication)
     private readonly applications: Repository<PropertyRentalApplication>,
+    @InjectRepository(Property)
+    private readonly properties: Repository<Property>,
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
   ) {}
 
   async createInquiry(
@@ -224,6 +281,126 @@ export class EngagementsService {
     return rows.map(toRentalApplicationResponse);
   }
 
+  async inbox(ownerId: string): Promise<PartnerInbox> {
+    const properties = await this.properties.find({
+      where: { ownerUserId: ownerId },
+      select: { id: true, slug: true, title: true, location: true },
+    });
+    if (properties.length === 0) {
+      return {
+        inquiries: [],
+        inspections: [],
+        offers: [],
+        rentalApplications: [],
+      };
+    }
+
+    const propertyIds = properties.map((property) => property.id);
+    const where = { propertyId: In(propertyIds) };
+    const [inquiries, inspections, offers, applications] = await Promise.all([
+      this.inquiries.find({ where, order: { createdAt: 'DESC' } }),
+      this.inspections.find({ where, order: { createdAt: 'DESC' } }),
+      this.offers.find({ where, order: { createdAt: 'DESC' } }),
+      this.applications.find({ where, order: { createdAt: 'DESC' } }),
+    ]);
+    const seekers = await this.seekersFor([
+      ...inquiries,
+      ...inspections,
+      ...offers,
+      ...applications,
+    ]);
+    const propertyById = new Map(
+      properties.map((property) => [property.id, toInboxProperty(property)]),
+    );
+
+    return {
+      inquiries: inquiries.map((row) => ({
+        ...toInquiryResponse(row),
+        property: propertyById.get(row.propertyId)!,
+        seeker: seekers.get(row.userId)!,
+      })),
+      inspections: inspections.map((row) => ({
+        ...toInspectionResponse(row),
+        property: propertyById.get(row.propertyId)!,
+        seeker: seekers.get(row.userId)!,
+      })),
+      offers: offers.map((row) => ({
+        ...toOfferResponse(row),
+        property: propertyById.get(row.propertyId)!,
+        seeker: seekers.get(row.userId)!,
+      })),
+      rentalApplications: applications.map((row) => ({
+        ...toRentalApplicationResponse(row),
+        property: propertyById.get(row.propertyId)!,
+        seeker: seekers.get(row.userId)!,
+      })),
+    };
+  }
+
+  async updateOfferStatus(
+    ownerId: string,
+    offerId: string,
+    status: Extract<OfferStatus, 'accepted' | 'declined'>,
+  ): Promise<InboxOffer> {
+    const row = await this.offers.findOneBy({ id: offerId });
+    if (!row) throw new NotFoundException('Offer not found');
+    const property = await this.ownedProperty(ownerId, row.propertyId);
+    if (row.status !== 'new' && row.status !== 'under-negotiation') {
+      throw new BadRequestException('This offer can no longer be changed');
+    }
+    row.status = status;
+    const saved = await this.offers.save(row);
+    return {
+      ...toOfferResponse(saved),
+      property,
+      seeker: await this.seeker(saved.userId),
+    };
+  }
+
+  async updateInspectionStage(
+    ownerId: string,
+    inspectionId: string,
+    stage: Extract<InspectionStage, 'booked' | 'declined'>,
+  ): Promise<InboxInspection> {
+    const row = await this.inspections.findOneBy({ id: inspectionId });
+    if (!row) throw new NotFoundException('Inspection not found');
+    const property = await this.ownedProperty(ownerId, row.propertyId);
+    if (row.stage !== 'awaiting-confirmation') {
+      throw new BadRequestException(
+        'This inspection can no longer be changed',
+      );
+    }
+    row.stage = stage;
+    const saved = await this.inspections.save(row);
+    return {
+      ...toInspectionResponse(saved),
+      property,
+      seeker: await this.seeker(saved.userId),
+    };
+  }
+
+  async updateRentalApplicationStatus(
+    ownerId: string,
+    applicationId: string,
+    status: Extract<RentalApplicationStatus, 'approved' | 'declined'>,
+  ): Promise<InboxRentalApplication> {
+    const row = await this.applications.findOneBy({ id: applicationId });
+    if (!row) throw new NotFoundException('Rental application not found');
+    const property = await this.ownedProperty(ownerId, row.propertyId);
+    if (row.status !== 'submitted' && row.status !== 'clarification-required') {
+      throw new BadRequestException(
+        'This rental application can no longer be changed',
+      );
+    }
+    row.status = status;
+    const saved = await this.applications.save(row);
+    return {
+      ...toRentalApplicationResponse(saved),
+      property,
+      seeker: await this.seeker(saved.userId),
+    };
+  }
+
   async summary(userId: string): Promise<EngagementsSummary> {
     const [inquiries, inspections, offers, rentalApplications] =
       await Promise.all([
@@ -234,6 +411,59 @@ export class EngagementsService {
       ]);
     return { inquiries, inspections, offers, rentalApplications };
   }
+
+  private async ownedProperty(
+    ownerId: string,
+    propertyId: string,
+  ): Promise<InboxProperty> {
+    const property = await this.properties.findOne({
+      where: { id: propertyId, ownerUserId: ownerId },
+      select: { id: true, slug: true, title: true, location: true },
+    });
+    if (!property) {
+      throw new ForbiddenException('This listing is not yours');
+    }
+    return toInboxProperty(property);
+  }
+
+  private async seekersFor(
+    rows: Array<{ userId: string }>,
+  ): Promise<Map<string, InboxSeeker>> {
+    const ids = [...new Set(rows.map((row) => row.userId))];
+    const users =
+      ids.length === 0
+        ? []
+        : await this.users.find({
+            where: { id: In(ids) },
+            select: { id: true, name: true, email: true },
+          });
+    const byId = new Map(users.map((user) => [user.id, toInboxSeeker(user)]));
+    return new Map(
+      ids.map((id) => [id, byId.get(id) ?? { id, name: 'Seeker', email: null }]),
+    );
+  }
+
+  private async seeker(userId: string): Promise<InboxSeeker> {
+    const seekers = await this.seekersFor([{ userId }]);
+    return seekers.get(userId)!;
+  }
+}
+
+function toInboxProperty(property: Property): InboxProperty {
+  return {
+    id: property.id,
+    slug: property.slug,
+    title: property.title,
+    location: property.location,
+  };
+}
+
+function toInboxSeeker(user: Pick<User, 'id' | 'name' | 'email'>): InboxSeeker {
+  return {
+    id: user.id,
+    name: user.name?.trim() || 'Seeker',
+    email: user.email,
+  };
 }
 
 function toInquiryResponse(row: PropertyInquiry): InquiryResponse {
