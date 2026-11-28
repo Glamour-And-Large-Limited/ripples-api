@@ -12,6 +12,7 @@ import { In, Repository } from 'typeorm';
 import { User } from '../users/user.entity.js';
 import { isUniqueViolation } from '../../utils/is-unique-violation.js';
 import { MediaService } from '../media/media.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { RegionsService } from '../regions/regions.service.js';
 import { ownedImageKeys } from '../media/media-key.js';
 import { CreateListingDto } from './create-listing.dto.js';
@@ -78,6 +79,7 @@ export class PropertiesService implements OnModuleInit {
     private readonly users: Repository<User>,
     private readonly media: MediaService,
     private readonly regions: RegionsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async onModuleInit() {
@@ -203,6 +205,16 @@ export class PropertiesService implements OnModuleInit {
         );
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
+      }
+      if (property.ownerUserId !== userId) {
+        await this.notifications.notify({
+          userId,
+          category: 'saved',
+          title: 'Property saved',
+          body: `You saved ${property.title}.`,
+          href: `/properties/${property.slug}`,
+          sourceKey: `saved:${property.id}`,
+        });
       }
     }
     return this.present(property);

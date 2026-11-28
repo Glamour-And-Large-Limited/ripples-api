@@ -9,6 +9,7 @@ import {
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { MediaService } from '../media/media.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { formatPriceLabel } from '../properties/properties.service.js';
 import { Property } from '../properties/property.entity.js';
 import { User } from '../users/user.entity.js';
@@ -200,6 +201,7 @@ export class EngagementsService implements OnModuleInit {
     @InjectDataSource()
     private readonly dataSource: DataSource,
     private readonly media: MediaService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async onModuleInit() {
@@ -272,6 +274,14 @@ export class EngagementsService implements OnModuleInit {
       }),
     );
     await this.ensureConversation(input.propertyId, userId, input.message);
+    await this.notifyListingOwner(input.propertyId, userId, {
+      category: 'inquiries',
+      title: 'New inquiry',
+      body: (name, title) => `${name} asked about ${title}.`,
+      href: `/app/messages?property=${input.propertyId}`,
+      sourceKey: `inquiry:${row.id}`,
+      createdAt: row.createdAt,
+    });
     return toInquiryResponse(row);
   }
 
@@ -313,6 +323,15 @@ export class EngagementsService implements OnModuleInit {
         fee: input.fee ?? 0,
       }),
     );
+    await this.notifyListingOwner(input.propertyId, userId, {
+      category: 'inspections',
+      title: 'Inspection requested',
+      body: (name, title) =>
+        `${name} requested an inspection for ${title}.`,
+      href: '/app/partner?view=inspections',
+      sourceKey: `inspection-request:${row.id}`,
+      createdAt: row.createdAt,
+    });
     return toInspectionResponse(row);
   }
 
@@ -528,6 +547,18 @@ export class EngagementsService implements OnModuleInit {
     }
     row.stage = stage;
     const saved = await this.inspections.save(row);
+    const confirmed = stage === 'booked';
+    await this.notifications.notify({
+      userId: saved.userId,
+      category: 'inspections',
+      title: confirmed ? 'Inspection confirmed' : 'Inspection declined',
+      body: confirmed
+        ? `Your inspection for ${property.title} is confirmed for ${saved.date} at ${saved.time}.`
+        : `Your inspection request for ${property.title} was declined.`,
+      href: `/app/inspections/${property.slug}?from=notifications`,
+      sourceKey: `inspection-${stage}:${saved.id}`,
+      createdAt: saved.updatedAt,
+    });
     return {
       ...toInspectionResponse(saved),
       property,
@@ -708,6 +739,7 @@ export class EngagementsService implements OnModuleInit {
     );
     thread.updatedAt = message.createdAt;
     await this.conversations.save(thread);
+    await this.notifyMessageRecipient(thread, userId, message);
     const presented = await this.presentMessages(
       reply ? [reply, message] : [message],
       userId,
@@ -867,6 +899,67 @@ export class EngagementsService implements OnModuleInit {
     if (property.ownerUserId === userId) {
       throw new ForbiddenException('You cannot contact your own listing');
     }
+  }
+
+  private async notifyListingOwner(
+    propertyId: string,
+    actorId: string,
+    input: {
+      category: 'inquiries' | 'inspections' | 'saved';
+      title: string;
+      body: (name: string, title: string) => string;
+      href: string;
+      sourceKey: string;
+      createdAt?: Date;
+    },
+  ) {
+    const property = await this.properties.findOne({
+      where: { id: propertyId },
+      select: { id: true, title: true, ownerUserId: true },
+    });
+    if (!property?.ownerUserId || property.ownerUserId === actorId) return;
+    const actor = await this.users.findOne({
+      where: { id: actorId },
+      select: { id: true, name: true },
+    });
+    await this.notifications.notify({
+      userId: property.ownerUserId,
+      category: input.category,
+      title: input.title,
+      body: input.body(actor?.name?.trim() || 'Someone', property.title),
+      href: input.href,
+      sourceKey: input.sourceKey,
+      createdAt: input.createdAt,
+    });
+  }
+
+  private async notifyMessageRecipient(
+    thread: PropertyConversation,
+    senderId: string,
+    message: PropertyConversationMessage,
+  ) {
+    const property = await this.properties.findOne({
+      where: { id: thread.propertyId },
+      select: { id: true, title: true, ownerUserId: true },
+    });
+    const recipientId =
+      senderId === thread.seekerUserId
+        ? property?.ownerUserId
+        : thread.seekerUserId;
+    if (!recipientId || recipientId === senderId) return;
+    const sender = await this.users.findOne({
+      where: { id: senderId },
+      select: { id: true, name: true },
+    });
+    await this.notifications.notify({
+      userId: recipientId,
+      category: 'inquiries',
+      title: 'New message',
+      body: `${sender?.name?.trim() || 'Someone'} sent a message about ${property?.title ?? 'a listing'}.`,
+      href: `/app/messages?property=${thread.propertyId}`,
+      sourceKey: `message:${message.id}`,
+      createdAt: message.createdAt,
+    });
   }
 
   private async ownedProperty(

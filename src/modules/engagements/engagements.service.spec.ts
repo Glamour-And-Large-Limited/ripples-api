@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { MediaService } from '../media/media.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { Property } from '../properties/property.entity.js';
 import { User } from '../users/user.entity.js';
 import { PropertyConversationMessage } from './conversation-message.entity.js';
@@ -255,6 +256,10 @@ async function createService(overrides: {
       {
         provide: MediaService,
         useValue: { readableUrl: async (value: string) => value },
+      },
+      {
+        provide: NotificationsService,
+        useValue: { notify: async () => undefined },
       },
     ],
   }).compile();

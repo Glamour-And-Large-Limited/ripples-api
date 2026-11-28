@@ -10,6 +10,7 @@ import { IntegrationsModule } from './integrations/integrations.module.js';
 import { MediaModule } from './modules/media/media.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { NotesModule } from './modules/notes/notes.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { PropertiesModule } from './modules/properties/properties.module.js';
 import { RegionsModule } from './modules/regions/regions.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -22,6 +23,7 @@ import { UsersModule } from './modules/users/users.module.js';
     IntegrationsModule,
     HealthModule,
     NotesModule,
+    NotificationsModule,
     UsersModule,
     AuthModule,
     EngagementsModule,

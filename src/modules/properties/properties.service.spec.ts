@@ -609,5 +609,6 @@ function createService(overrides: {
         return term ? [term] : [];
       },
     }) as never,
+    { notify: async () => undefined } as never,
   );
 }
