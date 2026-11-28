@@ -270,7 +270,7 @@ export class PropertiesService implements OnModuleInit {
         params[key] = `%${place.replace(/[\\%_]/g, '\\$&')}%`;
         return `(property.location ILIKE :${key} ESCAPE '\\' OR property.area ILIKE :${key} ESCAPE '\\')`;
       });
-      builder.andWhere(parts.join(' OR '), params);
+      builder.andWhere(`(${parts.join(' OR ')})`, params);
     }
     if (query.kind) {
       builder.andWhere('property.kind = :kind', { kind: query.kind });

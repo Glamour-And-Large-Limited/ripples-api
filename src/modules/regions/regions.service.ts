@@ -84,8 +84,15 @@ export class RegionsService {
       const state = await this.states.findOne({
         where: { name: ILike(token) },
       });
-      if (!state) continue;
-      const country = countries.find((row) => row.id === state.countryId);
+      if (state) {
+        const country = countries.find((row) => row.id === state.countryId);
+        if (country) return toCountryResponse(country);
+      }
+      const city = await this.cities.findOne({
+        where: { name: ILike(token) },
+      });
+      if (!city) continue;
+      const country = countries.find((row) => row.id === city.countryId);
       if (country) return toCountryResponse(country);
     }
     return null;

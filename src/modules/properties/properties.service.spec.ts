@@ -154,7 +154,7 @@ describe('PropertiesService catalog', () => {
     });
 
     expect(builder.clauses).toContainEqual({
-      sql: "(property.location ILIKE :location ESCAPE '\\' OR property.area ILIKE :location ESCAPE '\\')",
+      sql: "((property.location ILIKE :location ESCAPE '\\' OR property.area ILIKE :location ESCAPE '\\'))",
       params: { location: '%Lagos%' },
     });
     expect(builder.clauses).toContainEqual({
@@ -185,7 +185,7 @@ describe('PropertiesService catalog', () => {
     await service.findAll({ location: 'Nigeria' });
 
     expect(builder.clauses).toContainEqual({
-      sql: "(property.location ILIKE :location0 ESCAPE '\\' OR property.area ILIKE :location0 ESCAPE '\\') OR (property.location ILIKE :location1 ESCAPE '\\' OR property.area ILIKE :location1 ESCAPE '\\')",
+      sql: "((property.location ILIKE :location0 ESCAPE '\\' OR property.area ILIKE :location0 ESCAPE '\\') OR (property.location ILIKE :location1 ESCAPE '\\' OR property.area ILIKE :location1 ESCAPE '\\'))",
       params: { location0: '%Nigeria%', location1: '%Lagos%' },
     });
   });
