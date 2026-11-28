@@ -56,6 +56,7 @@ export type PropertyResponse = {
     name: string;
     verified: boolean;
     listingCount: number;
+    avatar: string | null;
   };
   confirmedAgo?: string;
   titleDocument?: string;
@@ -64,6 +65,11 @@ export type PropertyResponse = {
   negotiable: boolean;
   recommendedReason?: string;
   amenities?: string[];
+};
+
+type Poster = {
+  name: string;
+  avatar: string | null;
 };
 
 @Injectable()
@@ -102,7 +108,10 @@ export class PropertiesService implements OnModuleInit {
     const names = await this.posterNames(rows);
     return Promise.all(
       rows.map((row) =>
-        this.present(row, row.ownerUserId ? names.get(row.ownerUserId) : null),
+        this.present(
+          row,
+          row.ownerUserId ? (names.get(row.ownerUserId) ?? null) : null,
+        ),
       ),
     );
   }
@@ -117,7 +126,7 @@ export class PropertiesService implements OnModuleInit {
   }> {
     const user = await this.users.findOne({
       where: { id: partnerId },
-      select: { id: true, name: true, location: true },
+      select: { id: true, name: true, location: true, avatarKey: true },
     });
     if (!user) throw new NotFoundException('Partner not found');
 
@@ -127,8 +136,14 @@ export class PropertiesService implements OnModuleInit {
     });
     if (rows.length === 0) throw new NotFoundException('Partner not found');
 
+    const poster: Poster = {
+      name: user.name,
+      avatar: user.avatarKey
+        ? await this.media.readableUrl(user.avatarKey)
+        : null,
+    };
     const listings = await Promise.all(
-      rows.map((row) => this.present(row, user.name, rows.length)),
+      rows.map((row) => this.present(row, poster, rows.length)),
     );
     return {
       id: user.id,
@@ -146,7 +161,7 @@ export class PropertiesService implements OnModuleInit {
     const names = await this.posterNames([row]);
     return this.present(
       row,
-      row.ownerUserId ? names.get(row.ownerUserId) : null,
+      row.ownerUserId ? (names.get(row.ownerUserId) ?? null) : null,
     );
   }
 
@@ -155,9 +170,13 @@ export class PropertiesService implements OnModuleInit {
       where: { ownerUserId: userId },
       order: { createdAt: 'DESC' },
     });
+    const posters = await this.posterNames(rows);
     return Promise.all(
       rows.map(async (row) => ({
-        ...(await this.present(row)),
+        ...(await this.present(
+          row,
+          row.ownerUserId ? (posters.get(row.ownerUserId) ?? null) : null,
+        )),
         createdAt: row.createdAt.toISOString(),
       })),
     );
@@ -184,10 +203,17 @@ export class PropertiesService implements OnModuleInit {
       id: In(saved.map((item) => item.propertyId)),
     });
     const byId = new Map(rows.map((row) => [row.id, row]));
+    const posters = await this.posterNames(rows);
     const responses = await Promise.all(
       saved.map(async (item) => {
         const property = byId.get(item.propertyId);
-        return property ? this.present(property) : null;
+        if (!property) return null;
+        return this.present(
+          property,
+          property.ownerUserId
+            ? (posters.get(property.ownerUserId) ?? null)
+            : null,
+        );
       }),
     );
     return responses.filter((item): item is PropertyResponse => item !== null);
@@ -321,7 +347,7 @@ export class PropertiesService implements OnModuleInit {
     return builder;
   }
 
-  private async posterNames(rows: Property[]): Promise<Map<string, string>> {
+  private async posterNames(rows: Property[]): Promise<Map<string, Poster>> {
     const ids = [
       ...new Set(
         rows.flatMap((row) => (row.ownerUserId ? [row.ownerUserId] : [])),
@@ -330,16 +356,30 @@ export class PropertiesService implements OnModuleInit {
     if (ids.length === 0) return new Map();
     const users = await this.users.find({
       where: { id: In(ids) },
-      select: { id: true, name: true },
+      select: { id: true, name: true, avatarKey: true },
     });
-    return new Map(users.map((user) => [user.id, user.name]));
+    const entries = await Promise.all(
+      users.map(async (user) => {
+        const avatar = user.avatarKey
+          ? await this.media.readableUrl(user.avatarKey)
+          : null;
+        return [user.id, { name: user.name, avatar }] as const;
+      }),
+    );
+    return new Map(entries);
   }
 
   private async present(
     row: Property,
-    postedBy?: string | null,
+    poster?: Poster | null,
     listingCount?: number,
   ): Promise<PropertyResponse> {
+    const resolved =
+      poster === undefined
+        ? row.ownerUserId
+          ? ((await this.posterNames([row])).get(row.ownerUserId) ?? null)
+          : null
+        : poster;
     const response = toPropertyResponse(row);
     const imageKeys = row.images.filter((image) =>
       image.startsWith('media/listings/'),
@@ -358,14 +398,15 @@ export class PropertiesService implements OnModuleInit {
       ),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
-      ...(postedBy ? { postedBy } : {}),
+      ...(resolved?.name ? { postedBy: resolved.name } : {}),
       ...(row.ownerUserId
         ? {
             partner: {
               id: row.ownerUserId,
-              name: postedBy?.trim() || 'Ripples partner',
+              name: resolved?.name?.trim() || 'Ripples partner',
               verified: row.partnerVerified,
               listingCount: count,
+              avatar: resolved?.avatar ?? null,
             },
           }
         : {}),

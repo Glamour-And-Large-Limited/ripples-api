@@ -109,7 +109,13 @@ describe('PropertiesService catalog', () => {
         createQueryBuilder: () => builder,
       },
       users: {
-        find: async () => [{ id: 'user-1', name: 'Ada Lovelace' }],
+        find: async () => [
+          {
+            id: 'user-1',
+            name: 'Ada Lovelace',
+            avatarKey: 'media/profiles/user-1/avatar/a.jpg',
+          },
+        ],
       },
     });
 
@@ -130,6 +136,7 @@ describe('PropertiesService catalog', () => {
       name: 'Ada Lovelace',
       verified: firstSeed.partnerVerified,
       listingCount: 1,
+      avatar: 'media/profiles/user-1/avatar/a.jpg',
     });
     expect(catalog[0]).not.toHaveProperty('ownerUserId');
   });

@@ -169,6 +169,7 @@ export type ConversationThread = {
     name: string;
     verified: boolean;
     listingCount: number | null;
+    avatar: string | null;
   };
   lastMessage: string;
   updatedAt: string;
@@ -577,7 +578,7 @@ export class EngagementsService {
     }
     const people = await this.users.find({
       where: { id: In([...userIds]) },
-      select: { id: true, name: true },
+      select: { id: true, name: true, avatarKey: true },
     });
     const personById = new Map(people.map((person) => [person.id, person]));
     const listingCounts = new Map<string, number>();
@@ -638,6 +639,9 @@ export class EngagementsService {
             (viewerIsSeeker ? 'Partner' : 'Seeker'),
           verified: viewerIsSeeker && property.partnerVerified,
           listingCount,
+          avatar: counterpart?.avatarKey
+            ? await this.media.readableUrl(counterpart.avatarKey)
+            : null,
         },
         lastMessage: last?.body ?? '',
         updatedAt: (last?.createdAt ?? thread.updatedAt).toISOString(),
