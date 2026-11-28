@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
+import { CreateConversationMessageDto } from './create-conversation-message.dto.js';
 import { CreateInquiryDto } from './create-inquiry.dto.js';
 import { CreateInspectionDto } from './create-inspection.dto.js';
 import { CreateOfferDto } from './create-offer.dto.js';
@@ -32,6 +33,27 @@ export class EngagementsController {
   async inbox(@CurrentUser() user: UserResponse) {
     const data = await this.engagements.inbox(user.id);
     return { message: 'Inbox fetched successfully', data };
+  }
+
+  @Get('conversations')
+  async conversations(@CurrentUser() user: UserResponse) {
+    const data = await this.engagements.conversationsFor(user.id);
+    return { message: 'Conversations fetched successfully', data };
+  }
+
+  @Post('conversations/:id/messages')
+  @HttpCode(HttpStatus.CREATED)
+  async createConversationMessage(
+    @CurrentUser() user: UserResponse,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CreateConversationMessageDto,
+  ) {
+    const data = await this.engagements.addConversationMessage(
+      user.id,
+      id,
+      input.body,
+    );
+    return { message: 'Message sent successfully', data };
   }
 
   @Patch('offers/:id')

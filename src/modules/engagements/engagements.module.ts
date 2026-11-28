@@ -4,6 +4,8 @@ import { Property } from '../properties/property.entity.js';
 import { User } from '../users/user.entity.js';
 import { EngagementsController } from './engagements.controller.js';
 import { EngagementsService } from './engagements.service.js';
+import { PropertyConversation } from './conversation.entity.js';
+import { PropertyConversationMessage } from './conversation-message.entity.js';
 import { PropertyInquiry } from './inquiry.entity.js';
 import { PropertyInspection } from './inspection.entity.js';
 import { PropertyOffer } from './offer.entity.js';
@@ -13,6 +15,8 @@ import { PropertyRentalApplication } from './rental-application.entity.js';
   imports: [
     TypeOrmModule.forFeature([
       PropertyInquiry,
+      PropertyConversation,
+      PropertyConversationMessage,
       PropertyInspection,
       PropertyOffer,
       PropertyRentalApplication,

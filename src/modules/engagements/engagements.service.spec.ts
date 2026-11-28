@@ -1,8 +1,11 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Property } from '../properties/property.entity.js';
 import { User } from '../users/user.entity.js';
+import { PropertyConversationMessage } from './conversation-message.entity.js';
+import { PropertyConversation } from './conversation.entity.js';
 import { EngagementsService } from './engagements.service.js';
 import { PropertyInquiry } from './inquiry.entity.js';
 import { PropertyInspection } from './inspection.entity.js';
@@ -120,6 +123,23 @@ describe('EngagementsService inbox', () => {
       service.updateOfferStatus('owner-1', 'offer-1', 'accepted'),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  it('rejects a message on someone else’s conversation', async () => {
+    const service = await createService({
+      conversations: {
+        findOneBy: async () => ({
+          id: 'conversation-1',
+          propertyId: 'property-1',
+          seekerUserId: 'seeker-1',
+        }),
+      },
+      properties: { findOne: async () => ({ id: 'property-1', ownerUserId: 'owner-1' }) },
+    });
+
+    await expect(
+      service.addConversationMessage('other-user', 'conversation-1', 'Hello'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });
 
 async function createService(overrides: {
@@ -129,12 +149,15 @@ async function createService(overrides: {
   offers?: Record<string, unknown>;
   applications?: Record<string, unknown>;
   users?: Record<string, unknown>;
+  conversations?: Record<string, unknown>;
+  messages?: Record<string, unknown>;
 }) {
   const repository = (methods: Record<string, unknown> = {}) => ({
     find: async () => [],
     findOne: async () => null,
     findOneBy: async () => null,
     save: async (row: unknown) => row,
+    count: async () => 0,
     ...methods,
   });
   const moduleRef = await Test.createTestingModule({
@@ -143,6 +166,14 @@ async function createService(overrides: {
       {
         provide: getRepositoryToken(PropertyInquiry),
         useValue: repository(overrides.inquiries),
+      },
+      {
+        provide: getRepositoryToken(PropertyConversation),
+        useValue: repository(overrides.conversations),
+      },
+      {
+        provide: getRepositoryToken(PropertyConversationMessage),
+        useValue: repository(overrides.messages),
       },
       {
         provide: getRepositoryToken(PropertyInspection),
@@ -163,6 +194,10 @@ async function createService(overrides: {
       {
         provide: getRepositoryToken(User),
         useValue: repository(overrides.users),
+      },
+      {
+        provide: DataSource,
+        useValue: { query: async () => undefined },
       },
     ],
   }).compile();

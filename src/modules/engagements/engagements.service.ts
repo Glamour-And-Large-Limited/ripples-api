@@ -3,15 +3,19 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, In, Repository } from 'typeorm';
+import { formatPriceLabel } from '../properties/properties.service.js';
 import { Property } from '../properties/property.entity.js';
 import { User } from '../users/user.entity.js';
 import type { CreateInquiryDto } from './create-inquiry.dto.js';
 import type { CreateInspectionDto } from './create-inspection.dto.js';
 import type { CreateOfferDto } from './create-offer.dto.js';
 import type { CreateRentalApplicationDto } from './create-rental-application.dto.js';
+import { PropertyConversationMessage } from './conversation-message.entity.js';
+import { PropertyConversation } from './conversation.entity.js';
 import { PropertyInquiry } from './inquiry.entity.js';
 import {
   PropertyInspection,
@@ -130,8 +134,40 @@ export type PartnerInbox = {
   rentalApplications: InboxRentalApplication[];
 };
 
+export type ConversationMessage = {
+  id: string;
+  body: string;
+  mine: boolean;
+  createdAt: string;
+};
+
+export type ConversationThread = {
+  id: string;
+  property: {
+    id: string;
+    slug: string;
+    title: string;
+    location: string;
+    image: string | null;
+    purpose: string;
+    priceLabel: string;
+    paymentFrequency: string | null;
+    verification: string;
+    availability: string;
+  };
+  counterpart: {
+    id: string;
+    name: string;
+    verified: boolean;
+    listingCount: number | null;
+  };
+  lastMessage: string;
+  updatedAt: string;
+  messages: ConversationMessage[];
+};
+
 @Injectable()
-export class EngagementsService {
+export class EngagementsService implements OnModuleInit {
   constructor(
     @InjectRepository(PropertyInquiry)
     private readonly inquiries: Repository<PropertyInquiry>,
@@ -145,7 +181,43 @@ export class EngagementsService {
     private readonly properties: Repository<Property>,
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    @InjectRepository(PropertyConversation)
+    private readonly conversations: Repository<PropertyConversation>,
+    @InjectRepository(PropertyConversationMessage)
+    private readonly conversationMessages: Repository<PropertyConversationMessage>,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
+
+  async onModuleInit() {
+    await this.dataSource.query(`
+      CREATE TABLE IF NOT EXISTS property_conversations (
+        id uuid PRIMARY KEY,
+        property_id text NOT NULL,
+        seeker_user_id uuid NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (property_id, seeker_user_id)
+      )
+    `);
+    await this.dataSource.query(`
+      CREATE INDEX IF NOT EXISTS idx_property_conversations_seeker
+      ON property_conversations (seeker_user_id)
+    `);
+    await this.dataSource.query(`
+      CREATE TABLE IF NOT EXISTS property_conversation_messages (
+        id uuid PRIMARY KEY,
+        conversation_id uuid NOT NULL REFERENCES property_conversations(id) ON DELETE CASCADE,
+        sender_user_id uuid NOT NULL,
+        body text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
+    await this.dataSource.query(`
+      CREATE INDEX IF NOT EXISTS idx_conversation_messages_conversation
+      ON property_conversation_messages (conversation_id)
+    `);
+  }
 
   async createInquiry(
     userId: string,
@@ -159,6 +231,7 @@ export class EngagementsService {
         message: input.message,
       }),
     );
+    await this.ensureConversation(input.propertyId, userId, input.message);
     return toInquiryResponse(row);
   }
 
@@ -448,6 +521,193 @@ export class EngagementsService {
         this.listRentalApplications(userId),
       ]);
     return { inquiries, inspections, offers, rentalApplications };
+  }
+
+  async conversationsFor(userId: string): Promise<ConversationThread[]> {
+    await this.backfillConversations(userId);
+    const owned = await this.properties.find({
+      where: { ownerUserId: userId },
+      select: { id: true },
+    });
+    const ownedIds = owned.map((property) => property.id);
+    const threads = await this.conversations.find({
+      where: [
+        { seekerUserId: userId },
+        ...(ownedIds.length > 0 ? [{ propertyId: In(ownedIds) }] : []),
+      ],
+      order: { updatedAt: 'DESC' },
+    });
+    if (threads.length === 0) return [];
+
+    const properties = await this.properties.find({
+      where: { id: In(threads.map((thread) => thread.propertyId)) },
+    });
+    const propertyById = new Map(
+      properties.map((property) => [property.id, property]),
+    );
+    const userIds = new Set<string>();
+    for (const thread of threads) {
+      userIds.add(thread.seekerUserId);
+      const property = propertyById.get(thread.propertyId);
+      if (property?.ownerUserId) userIds.add(property.ownerUserId);
+    }
+    const people = await this.users.find({
+      where: { id: In([...userIds]) },
+      select: { id: true, name: true },
+    });
+    const personById = new Map(people.map((person) => [person.id, person]));
+    const listingCounts = new Map<string, number>();
+    const messages = await this.conversationMessages.find({
+      where: { conversationId: In(threads.map((thread) => thread.id)) },
+      order: { createdAt: 'ASC' },
+    });
+    const messagesByConversation = new Map<
+      string,
+      PropertyConversationMessage[]
+    >();
+    for (const message of messages) {
+      const current = messagesByConversation.get(message.conversationId) ?? [];
+      current.push(message);
+      messagesByConversation.set(message.conversationId, current);
+    }
+
+    const result: ConversationThread[] = [];
+    for (const thread of threads) {
+      const property = propertyById.get(thread.propertyId);
+      if (!property) continue;
+      const viewerIsSeeker = thread.seekerUserId === userId;
+      const counterpartId = viewerIsSeeker
+        ? property.ownerUserId
+        : thread.seekerUserId;
+      if (!counterpartId) continue;
+      const counterpart = personById.get(counterpartId);
+      let listingCount: number | null = null;
+      if (viewerIsSeeker && property.ownerUserId) {
+        const cached = listingCounts.get(property.ownerUserId);
+        listingCount =
+          cached ??
+          (await this.properties.count({
+            where: { ownerUserId: property.ownerUserId },
+          }));
+        listingCounts.set(property.ownerUserId, listingCount);
+      }
+      const threadMessages = messagesByConversation.get(thread.id) ?? [];
+      const last = threadMessages.at(-1);
+      result.push({
+        id: thread.id,
+        property: {
+          id: property.id,
+          slug: property.slug,
+          title: property.title,
+          location: property.location,
+          image: property.images[0] ?? null,
+          purpose: property.purpose,
+          priceLabel: formatPriceLabel(property.price),
+          paymentFrequency: property.paymentFrequency,
+          verification: property.verification,
+          availability: property.availability,
+        },
+        counterpart: {
+          id: counterpartId,
+          name: counterpart?.name?.trim() || (viewerIsSeeker ? 'Partner' : 'Seeker'),
+          verified: viewerIsSeeker && property.partnerVerified,
+          listingCount,
+        },
+        lastMessage: last?.body ?? '',
+        updatedAt: (last?.createdAt ?? thread.updatedAt).toISOString(),
+        messages: threadMessages.map((message) => ({
+          id: message.id,
+          body: message.body,
+          mine: message.senderUserId === userId,
+          createdAt: message.createdAt.toISOString(),
+        })),
+      });
+    }
+    return result;
+  }
+
+  async addConversationMessage(userId: string, conversationId: string, body: string) {
+    const thread = await this.conversationForUser(userId, conversationId);
+    const message = await this.conversationMessages.save(
+      this.conversationMessages.create({
+        conversationId: thread.id,
+        senderUserId: userId,
+        body: body.trim(),
+      }),
+    );
+    thread.updatedAt = message.createdAt;
+    await this.conversations.save(thread);
+    return {
+      id: message.id,
+      body: message.body,
+      mine: true,
+      createdAt: message.createdAt.toISOString(),
+    };
+  }
+
+  private async backfillConversations(userId: string) {
+    const owned = await this.properties.find({
+      where: { ownerUserId: userId },
+      select: { id: true },
+    });
+    const ownedIds = owned.map((property) => property.id);
+    const inquiries = await this.inquiries.find({
+      where: [
+        { userId },
+        ...(ownedIds.length > 0 ? [{ propertyId: In(ownedIds) }] : []),
+      ],
+    });
+    for (const inquiry of inquiries) {
+      await this.ensureConversation(
+        inquiry.propertyId,
+        inquiry.userId,
+        inquiry.message,
+      );
+    }
+  }
+
+  private async ensureConversation(
+    propertyId: string,
+    seekerUserId: string,
+    firstMessage?: string,
+  ) {
+    let thread = await this.conversations.findOneBy({
+      propertyId,
+      seekerUserId,
+    });
+    if (!thread) {
+      thread = await this.conversations.save(
+        this.conversations.create({ propertyId, seekerUserId }),
+      );
+    }
+    if (!firstMessage?.trim()) return thread;
+    const existing = await this.conversationMessages.count({
+      where: { conversationId: thread.id },
+    });
+    if (existing === 0) {
+      await this.conversationMessages.save(
+        this.conversationMessages.create({
+          conversationId: thread.id,
+          senderUserId: seekerUserId,
+          body: firstMessage.trim(),
+        }),
+      );
+    }
+    return thread;
+  }
+
+  private async conversationForUser(userId: string, conversationId: string) {
+    const thread = await this.conversations.findOneBy({ id: conversationId });
+    if (!thread) throw new NotFoundException('Conversation not found');
+    if (thread.seekerUserId === userId) return thread;
+    const property = await this.properties.findOne({
+      where: { id: thread.propertyId },
+      select: { id: true, ownerUserId: true },
+    });
+    if (property?.ownerUserId !== userId) {
+      throw new ForbiddenException('This conversation is not yours');
+    }
+    return thread;
   }
 
   private async assertNotOwner(userId: string, propertyId: string) {
