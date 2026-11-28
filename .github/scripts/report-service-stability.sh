@@ -184,5 +184,19 @@ if [[ -n "$deployment_id" ]]; then
 fi
 
 if [[ "$stable" -ne 1 ]]; then
+  stopped=$(aws ecs list-tasks \
+    --cluster "$ECS_CLUSTER" \
+    --service-name "$ECS_SERVICE" \
+    --desired-status STOPPED \
+    --query 'taskArns[:3]' \
+    --output text 2>/dev/null || true)
+  if [[ -n "$stopped" && "$stopped" != "None" ]]; then
+    echo "Recent stopped tasks:"
+    aws ecs describe-tasks \
+      --cluster "$ECS_CLUSTER" \
+      --tasks $stopped \
+      --query 'tasks[].{stopped:stoppedReason,exit:containers[0].exitCode,reason:containers[0].reason}' \
+      --output json || true
+  fi
   exit 1
 fi

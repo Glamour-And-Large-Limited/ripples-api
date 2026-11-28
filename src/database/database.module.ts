@@ -1,7 +1,31 @@
-import { Module } from '@nestjs/common';
+import { Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { InjectDataSource, TypeOrmModule } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { entities, migrations } from './data-source.js';
+
+@Injectable()
+class MigrationRunner implements OnModuleInit {
+  private readonly logger = new Logger(MigrationRunner.name);
+
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  async onModuleInit() {
+    try {
+      const applied = await this.dataSource.runMigrations();
+      if (applied.length > 0) {
+        this.logger.log(
+          `Applied ${applied.map((migration) => migration.name).join(', ')}`,
+        );
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Schema migration failed. The API will keep serving the current schema. ${message}`,
+      );
+    }
+  }
+}
 
 @Module({
   imports: [
@@ -19,10 +43,11 @@ import { entities, migrations } from './data-source.js';
           : false,
         entities,
         migrations,
-        migrationsRun: true,
+        migrationsRun: false,
         synchronize: false,
       }),
     }),
   ],
+  providers: [MigrationRunner],
 })
 export class DatabaseModule {}

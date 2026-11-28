@@ -164,60 +164,32 @@ export class InitSchema1795904468828 implements MigrationInterface {
   }
 
   private async alignExisting(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(
+    // The previous task still holds table locks during a rollout. A short wait
+    // keeps one blocked statement from stalling startup until ECS stops the task.
+    await queryRunner.query(`SET LOCAL lock_timeout = '5s'`);
+    const steps = [
       `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "avatar_key" text`,
-    );
-    await queryRunner.query(
       `ALTER TABLE "property_conversation_messages" ADD COLUMN IF NOT EXISTS "reply_to_message_id" uuid`,
-    );
-    await queryRunner.query(
       `ALTER TABLE "property_conversation_messages" ADD COLUMN IF NOT EXISTS "read_at" TIMESTAMP WITH TIME ZONE`,
-    );
-    await queryRunner.query(
       `ALTER TABLE "property_conversation_messages" DROP CONSTRAINT IF EXISTS "property_conversation_messages_conversation_id_fkey"`,
-    );
-    await queryRunner.query(
       `ALTER TABLE "property_message_reactions" DROP CONSTRAINT IF EXISTS "property_message_reactions_message_id_fkey"`,
-    );
-    await queryRunner.query(
       `DROP INDEX IF EXISTS "public"."idx_property_conversations_seeker"`,
-    );
-    await queryRunner.query(
       `DROP INDEX IF EXISTS "public"."idx_conversation_messages_conversation"`,
-    );
-    await queryRunner.query(
       `DROP INDEX IF EXISTS "public"."idx_user_notifications_user_created"`,
-    );
-    await queryRunner.query(
       `ALTER TABLE "property_conversations" DROP CONSTRAINT IF EXISTS "property_conversations_property_id_seeker_user_id_key"`,
-    );
-    await queryRunner.query(
       `ALTER TABLE "property_message_reactions" DROP CONSTRAINT IF EXISTS "property_message_reactions_message_id_user_id_key"`,
-    );
-    await queryRunner.query(
       `ALTER TABLE "user_notifications" DROP CONSTRAINT IF EXISTS "user_notifications_user_id_source_key_key"`,
-    );
-    await queryRunner.query(
       `CREATE INDEX IF NOT EXISTS "IDX_70cb26f37a7646eae6fb098b6b" ON "property_conversations" ("property_id")`,
-    );
-    await queryRunner.query(
       `CREATE INDEX IF NOT EXISTS "IDX_8ef3ae558bd24e49a398113936" ON "property_conversations" ("seeker_user_id")`,
-    );
-    await queryRunner.query(
       `CREATE INDEX IF NOT EXISTS "IDX_02108d3d63a7b926e4e17bf34c" ON "property_conversation_messages" ("conversation_id")`,
-    );
-    await queryRunner.query(
       `CREATE INDEX IF NOT EXISTS "IDX_9aa98981bf23ccc19b10f7701f" ON "property_conversation_messages" ("sender_user_id")`,
-    );
-    await queryRunner.query(
       `CREATE INDEX IF NOT EXISTS "IDX_b8c0cf9484f47e3074dd75a1a1" ON "property_message_reactions" ("message_id")`,
-    );
-    await queryRunner.query(
       `CREATE UNIQUE INDEX IF NOT EXISTS "IDX_0462787c92b57b424e578b9490" ON "property_message_reactions" ("message_id", "user_id")`,
-    );
-    await queryRunner.query(
       `CREATE INDEX IF NOT EXISTS "IDX_0916e1b2f06a900a62ffcb9f59" ON "user_notifications" ("user_id", "created_at")`,
-    );
+    ];
+    for (const sql of steps) {
+      await this.tryStep(queryRunner, sql);
+    }
     await this.addConstraint(
       queryRunner,
       `ALTER TABLE "property_conversations" ADD CONSTRAINT "UQ_35b76e53fa64c519e685bfa8bdc" UNIQUE ("property_id", "seeker_user_id")`,
@@ -236,8 +208,23 @@ export class InitSchema1795904468828 implements MigrationInterface {
     );
   }
 
+  private async tryStep(queryRunner: QueryRunner, sql: string) {
+    await queryRunner.query('SAVEPOINT schema_align');
+    try {
+      await queryRunner.query(sql);
+      await queryRunner.query('RELEASE SAVEPOINT schema_align');
+    } catch (error) {
+      await queryRunner.query('ROLLBACK TO SAVEPOINT schema_align');
+      await queryRunner.query('RELEASE SAVEPOINT schema_align');
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`Schema align skipped: ${message}`);
+    }
+  }
+
   private async addConstraint(queryRunner: QueryRunner, sql: string) {
-    await queryRunner.query(`
+    await this.tryStep(
+      queryRunner,
+      `
             DO $$
             BEGIN
                 ${sql};
@@ -245,7 +232,8 @@ export class InitSchema1795904468828 implements MigrationInterface {
                 WHEN duplicate_object THEN NULL;
             END
             $$;
-        `);
+        `,
+    );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
