@@ -3,12 +3,11 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  OnModuleInit,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'node:crypto';
-import { DataSource, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { isUniqueViolation } from '../../utils/is-unique-violation.js';
 import { normalizePhone } from '../../utils/normalize-phone.js';
 import { MediaService } from '../media/media.service.js';
@@ -46,18 +45,11 @@ export type CreateAccountInput = {
 };
 
 @Injectable()
-export class UsersService implements OnModuleInit {
+export class UsersService {
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
-    @InjectDataSource() private readonly dataSource: DataSource,
     private readonly media: MediaService,
   ) {}
-
-  async onModuleInit() {
-    await this.dataSource.query(
-      `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_key text`,
-    );
-  }
 
   async create(input: CreateUserDto): Promise<UserResponse> {
     return this.saveUser({

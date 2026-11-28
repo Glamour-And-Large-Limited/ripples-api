@@ -5,8 +5,11 @@ import {
   CreateDateColumn,
   Entity,
   Index,
+  JoinColumn,
+  ManyToOne,
   PrimaryColumn,
 } from 'typeorm';
+import { PropertyConversation } from './conversation.entity.js';
 
 @Entity({ name: 'property_conversation_messages' })
 export class PropertyConversationMessage {
@@ -16,6 +19,10 @@ export class PropertyConversationMessage {
   @Index()
   @Column({ name: 'conversation_id', type: 'uuid' })
   conversationId: string;
+
+  @ManyToOne(() => PropertyConversation, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'conversation_id' })
+  conversation: PropertyConversation;
 
   @Index()
   @Column({ name: 'sender_user_id', type: 'uuid' })

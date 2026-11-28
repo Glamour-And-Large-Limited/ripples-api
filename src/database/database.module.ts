@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { entities, migrations } from './data-source.js';
 
 @Module({
   imports: [
@@ -16,8 +17,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
         ssl: config.getOrThrow<boolean>('POSTGRES_SSL')
           ? { rejectUnauthorized: false }
           : false,
-        autoLoadEntities: true,
-        synchronize: config.get<boolean>('TYPEORM_SYNC') === true,
+        entities,
+        migrations,
+        migrationsRun: true,
+        synchronize: false,
       }),
     }),
   ],

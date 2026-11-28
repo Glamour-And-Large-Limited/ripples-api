@@ -56,7 +56,6 @@ export const envSchema = z.object({
     .default(
       'https://raw.githubusercontent.com/dr5hn/countries-states-cities-database/master/json/countries+states+cities.json',
     ),
-  TYPEORM_SYNC: booleanFlag,
   AWS_REGION: z.string().min(1).optional(),
   S3_MEDIA_BUCKET: z.string().min(1).optional(),
   GOOGLE_CLIENT_ID: z.string().trim().default(''),

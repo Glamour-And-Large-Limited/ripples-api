@@ -41,3 +41,7 @@ output "app_secret_arn" {
 output "db_endpoint" {
   value = module.database.db_endpoint
 }
+
+output "db_jump_instance_id" {
+  value = module.db_jump.instance_id
+}

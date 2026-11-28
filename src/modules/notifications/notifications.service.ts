@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
-import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
 import { isUniqueViolation } from '../../utils/is-unique-violation.js';
 import { PropertyConversationMessage } from '../engagements/conversation-message.entity.js';
 import { PropertyConversation } from '../engagements/conversation.entity.js';
@@ -35,7 +35,7 @@ type NotifyInput = {
 };
 
 @Injectable()
-export class NotificationsService implements OnModuleInit {
+export class NotificationsService {
   constructor(
     @InjectRepository(UserNotification)
     private readonly notifications: Repository<UserNotification>,
@@ -53,30 +53,7 @@ export class NotificationsService implements OnModuleInit {
     private readonly saved: Repository<SavedProperty>,
     @InjectRepository(User)
     private readonly users: Repository<User>,
-    @InjectDataSource()
-    private readonly dataSource: DataSource,
   ) {}
-
-  async onModuleInit() {
-    await this.dataSource.query(`
-      CREATE TABLE IF NOT EXISTS user_notifications (
-        id uuid PRIMARY KEY,
-        user_id uuid NOT NULL,
-        category text NOT NULL,
-        title text NOT NULL,
-        body text NOT NULL,
-        href text NOT NULL,
-        source_key text NOT NULL,
-        read_at timestamptz,
-        created_at timestamptz NOT NULL DEFAULT now(),
-        UNIQUE (user_id, source_key)
-      )
-    `);
-    await this.dataSource.query(`
-      CREATE INDEX IF NOT EXISTS idx_user_notifications_user_created
-      ON user_notifications (user_id, created_at DESC)
-    `);
-  }
 
   async notify(input: NotifyInput) {
     if (!input.userId) return;
@@ -134,7 +111,9 @@ export class NotificationsService implements OnModuleInit {
       select: { id: true, title: true, slug: true, ownerUserId: true },
     });
     const ownedIds = owned.map((property) => property.id);
-    const propertyById = new Map(owned.map((property) => [property.id, property]));
+    const propertyById = new Map(
+      owned.map((property) => [property.id, property]),
+    );
 
     const [incomingInquiries, ownedInspections, myInspections, saved, threads] =
       await Promise.all([

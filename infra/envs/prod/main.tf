@@ -70,7 +70,6 @@ module "secrets" {
   postgres_db          = module.database.db_name
   cors_origin          = var.cors_origin
   swagger_enabled      = false
-  typeorm_sync         = false
   regions_seed_on_boot = false
   s3_media_bucket      = module.storage.media_bucket_name
   aws_region           = var.aws_region

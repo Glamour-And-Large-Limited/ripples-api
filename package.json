@@ -21,7 +21,10 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "seed:regions": "nest build && node dist/scripts/seed-regions.js"
+    "seed:regions": "nest build && node dist/scripts/seed-regions.js",
+    "migration:run": "nest build && typeorm migration:run -d dist/database/data-source.js",
+    "migration:revert": "nest build && typeorm migration:revert -d dist/database/data-source.js",
+    "migration:generate": "nest build && typeorm migration:generate src/database/migrations/SchemaChange -d dist/database/data-source.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1172.0",

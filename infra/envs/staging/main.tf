@@ -70,10 +70,19 @@ module "secrets" {
   postgres_db          = module.database.db_name
   cors_origin          = var.cors_origin
   swagger_enabled      = true
-  typeorm_sync         = true
   regions_seed_on_boot = false
   s3_media_bucket      = module.storage.media_bucket_name
   aws_region           = var.aws_region
+}
+
+module "db_jump" {
+  source = "../../modules/db_jump"
+
+  name_prefix           = local.name_prefix
+  environment           = "staging"
+  vpc_id                = module.vpc.vpc_id
+  subnet_id             = module.vpc.private_app_subnet_ids[0]
+  rds_security_group_id = module.vpc.rds_security_group_id
 }
 
 module "ecs" {

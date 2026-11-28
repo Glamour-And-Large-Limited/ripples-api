@@ -18,11 +18,11 @@ export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 @Entity({ name: 'user_notifications' })
 @Unique(['userId', 'sourceKey'])
+@Index(['userId', 'createdAt'])
 export class UserNotification {
   @PrimaryColumn({ type: 'uuid' })
   id: string;
 
-  @Index()
   @Column({ name: 'user_id', type: 'uuid' })
   userId: string;
 
@@ -44,7 +44,11 @@ export class UserNotification {
   @Column({ name: 'read_at', type: 'timestamptz', nullable: true })
   readAt: Date | null;
 
-  @Column({ name: 'created_at', type: 'timestamptz' })
+  @Column({
+    name: 'created_at',
+    type: 'timestamptz',
+    default: () => 'CURRENT_TIMESTAMP',
+  })
   createdAt: Date;
 
   @BeforeInsert()

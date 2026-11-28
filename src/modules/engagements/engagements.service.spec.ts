@@ -1,6 +1,5 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { DataSource } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -158,7 +157,9 @@ describe('EngagementsService inbox', () => {
           seekerUserId: 'seeker-1',
         }),
       },
-      properties: { findOne: async () => ({ id: 'property-1', ownerUserId: 'owner-1' }) },
+      properties: {
+        findOne: async () => ({ id: 'property-1', ownerUserId: 'owner-1' }),
+      },
     });
 
     await expect(
@@ -248,10 +249,6 @@ async function createService(overrides: {
       {
         provide: getRepositoryToken(User),
         useValue: repository(overrides.users),
-      },
-      {
-        provide: DataSource,
-        useValue: { query: async () => undefined },
       },
       {
         provide: MediaService,

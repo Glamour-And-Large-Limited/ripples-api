@@ -4,10 +4,9 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-  OnModuleInit,
 } from '@nestjs/common';
-import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { formatPriceLabel } from '../properties/properties.service.js';
@@ -178,7 +177,7 @@ export type ConversationThread = {
 };
 
 @Injectable()
-export class EngagementsService implements OnModuleInit {
+export class EngagementsService {
   constructor(
     @InjectRepository(PropertyInquiry)
     private readonly inquiries: Repository<PropertyInquiry>,
@@ -198,59 +197,9 @@ export class EngagementsService implements OnModuleInit {
     private readonly conversationMessages: Repository<PropertyConversationMessage>,
     @InjectRepository(PropertyMessageReaction)
     private readonly reactions: Repository<PropertyMessageReaction>,
-    @InjectDataSource()
-    private readonly dataSource: DataSource,
     private readonly media: MediaService,
     private readonly notifications: NotificationsService,
   ) {}
-
-  async onModuleInit() {
-    await this.dataSource.query(`
-      CREATE TABLE IF NOT EXISTS property_conversations (
-        id uuid PRIMARY KEY,
-        property_id text NOT NULL,
-        seeker_user_id uuid NOT NULL,
-        created_at timestamptz NOT NULL DEFAULT now(),
-        updated_at timestamptz NOT NULL DEFAULT now(),
-        UNIQUE (property_id, seeker_user_id)
-      )
-    `);
-    await this.dataSource.query(`
-      CREATE INDEX IF NOT EXISTS idx_property_conversations_seeker
-      ON property_conversations (seeker_user_id)
-    `);
-    await this.dataSource.query(`
-      CREATE TABLE IF NOT EXISTS property_conversation_messages (
-        id uuid PRIMARY KEY,
-        conversation_id uuid NOT NULL REFERENCES property_conversations(id) ON DELETE CASCADE,
-        sender_user_id uuid NOT NULL,
-        body text NOT NULL,
-        created_at timestamptz NOT NULL DEFAULT now()
-      )
-    `);
-    await this.dataSource.query(`
-      ALTER TABLE property_conversation_messages
-      ADD COLUMN IF NOT EXISTS reply_to_message_id uuid
-    `);
-    await this.dataSource.query(`
-      ALTER TABLE property_conversation_messages
-      ADD COLUMN IF NOT EXISTS read_at timestamptz
-    `);
-    await this.dataSource.query(`
-      CREATE INDEX IF NOT EXISTS idx_conversation_messages_conversation
-      ON property_conversation_messages (conversation_id)
-    `);
-    await this.dataSource.query(`
-      CREATE TABLE IF NOT EXISTS property_message_reactions (
-        id uuid PRIMARY KEY,
-        message_id uuid NOT NULL REFERENCES property_conversation_messages(id) ON DELETE CASCADE,
-        user_id uuid NOT NULL,
-        emoji text NOT NULL,
-        created_at timestamptz NOT NULL DEFAULT now(),
-        UNIQUE (message_id, user_id)
-      )
-    `);
-  }
 
   async createInquiry(
     userId: string,
@@ -326,8 +275,7 @@ export class EngagementsService implements OnModuleInit {
     await this.notifyListingOwner(input.propertyId, userId, {
       category: 'inspections',
       title: 'Inspection requested',
-      body: (name, title) =>
-        `${name} requested an inspection for ${title}.`,
+      body: (name, title) => `${name} requested an inspection for ${title}.`,
       href: '/app/partner?view=inspections',
       sourceKey: `inspection-request:${row.id}`,
       createdAt: row.createdAt,
@@ -426,7 +374,9 @@ export class EngagementsService implements OnModuleInit {
       existing.occupants = input.occupants;
       existing.message = input.message?.trim() ?? '';
       existing.documentNames = input.documentNames ?? [];
-      return toRentalApplicationResponse(await this.applications.save(existing));
+      return toRentalApplicationResponse(
+        await this.applications.save(existing),
+      );
     }
 
     const row = await this.applications.save(
@@ -541,9 +491,7 @@ export class EngagementsService implements OnModuleInit {
     if (!row) throw new NotFoundException('Inspection not found');
     const property = await this.ownedProperty(ownerId, row.propertyId);
     if (row.stage !== 'awaiting-confirmation') {
-      throw new BadRequestException(
-        'This inspection can no longer be changed',
-      );
+      throw new BadRequestException('This inspection can no longer be changed');
     }
     row.stage = stage;
     const saved = await this.inspections.save(row);
@@ -685,7 +633,9 @@ export class EngagementsService implements OnModuleInit {
         },
         counterpart: {
           id: counterpartId,
-          name: counterpart?.name?.trim() || (viewerIsSeeker ? 'Partner' : 'Seeker'),
+          name:
+            counterpart?.name?.trim() ||
+            (viewerIsSeeker ? 'Partner' : 'Seeker'),
           verified: viewerIsSeeker && property.partnerVerified,
           listingCount,
         },
@@ -839,7 +789,9 @@ export class EngagementsService implements OnModuleInit {
       current.push(reaction);
       reactionsByMessage.set(reaction.messageId, current);
     }
-    const messageById = new Map(messages.map((message) => [message.id, message]));
+    const messageById = new Map(
+      messages.map((message) => [message.id, message]),
+    );
     return messages.map((message) => {
       const reply = message.replyToMessageId
         ? messageById.get(message.replyToMessageId)
@@ -989,7 +941,10 @@ export class EngagementsService implements OnModuleInit {
           });
     const byId = new Map(users.map((user) => [user.id, toInboxSeeker(user)]));
     return new Map(
-      ids.map((id) => [id, byId.get(id) ?? { id, name: 'Seeker', email: null }]),
+      ids.map((id) => [
+        id,
+        byId.get(id) ?? { id, name: 'Seeker', email: null },
+      ]),
     );
   }
 
@@ -1005,7 +960,8 @@ export class EngagementsService implements OnModuleInit {
 }
 
 function toSeekerInspectionProperty(
-  property: Pick<Property, 'id' | 'slug' | 'title' | 'location' | 'images'> | undefined,
+  property:
+    Pick<Property, 'id' | 'slug' | 'title' | 'location' | 'images'> | undefined,
   propertyId: string,
 ): SeekerInspectionProperty {
   if (!property) {

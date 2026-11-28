@@ -61,7 +61,7 @@ Repeat for `preprod` and `prod`. Prod also needs `ecr_repository_arn` and `codep
 | ECS desired | 1 | 2 | 2 |
 | RDS | `db.t4g.micro` | `db.t4g.small` | `db.t4g.medium` Multi-AZ |
 | Swagger | on | on | off |
-| `TYPEORM_SYNC` | true (empty DB bootstrap) | false | false |
+| Schema | migrations on API startup | migrations on API startup | migrations on API startup |
 
 ### Network path
 
@@ -113,14 +113,14 @@ Important deployed defaults:
 - `HTTP_TRUST_PROXY=true`
 - `POSTGRES_SSL=true`
 - `REGIONS_SEED_ON_BOOT=false`
-- `TYPEORM_SYNC=true` only on staging (first empty DB); turn off after schema is stable
+- Pending migrations in `src/database/migrations` run when the API starts. `TYPEORM_SYNC` is no longer read.
 - `SWAGGER_ENABLED=false` in prod
 
 ### One-off regions seed
 
 ```bash
 # Run a one-off ECS task with the same task def, overriding command if you add a seed entrypoint,
-# or exec against a temporary task / bastion once migrations exist.
+# or exec against a temporary task / bastion. Schema changes are applied by the API migration on startup.
 # Local equivalent after VPN/bastion to RDS:
 pnpm seed:regions
 ```
@@ -133,7 +133,6 @@ OTP still uses console/log senders. SES/SNS is a follow-up; do not treat SMS del
 
 ### Known follow-ups
 
-- TypeORM migrations (replace `TYPEORM_SYNC`)
 - Nest S3 upload client (bucket + IAM already provisioned)
 - SES/SNS for OTP
 - WAF / CloudFront in front of the ALB

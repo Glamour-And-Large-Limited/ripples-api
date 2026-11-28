@@ -45,7 +45,6 @@ resource "aws_secretsmanager_secret_version" "app" {
     OTP_RATE_LIMIT_MAX            = "5"
     OTP_RATE_LIMIT_WINDOW_SECONDS = "900"
     REGIONS_SEED_ON_BOOT          = var.regions_seed_on_boot ? "true" : "false"
-    TYPEORM_SYNC                  = var.typeorm_sync ? "true" : "false"
     AWS_REGION                    = var.aws_region
     S3_MEDIA_BUCKET               = var.s3_media_bucket
     SES_FROM_EMAIL                = var.ses_from_email

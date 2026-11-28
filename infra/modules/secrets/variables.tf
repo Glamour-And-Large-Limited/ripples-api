@@ -35,11 +35,6 @@ variable "swagger_enabled" {
   type = bool
 }
 
-variable "typeorm_sync" {
-  type    = bool
-  default = false
-}
-
 variable "regions_seed_on_boot" {
   type    = bool
   default = false
