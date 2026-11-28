@@ -49,6 +49,46 @@ describe('EngagementsService inbox', () => {
     expect(inbox.offers).toEqual([]);
   });
 
+  it('includes the property on the seeker inspection list', async () => {
+    const service = await createService({
+      inspections: {
+        find: async () => [
+          {
+            id: 'inspection-1',
+            userId: 'seeker-1',
+            propertyId: owned.id,
+            date: '2026-09-24',
+            time: '10:00',
+            notes: '',
+            stage: 'awaiting-confirmation',
+            protected: false,
+            fee: 0,
+            createdAt: new Date('2026-09-20T10:00:00.000Z'),
+            updatedAt: new Date('2026-09-20T10:00:00.000Z'),
+          },
+        ],
+      },
+      properties: {
+        find: async () => [{ ...owned, images: ['https://example.com/a.jpg'] }],
+      },
+    });
+
+    const rows = await service.listInspections('seeker-1');
+
+    expect(rows).toEqual([
+      expect.objectContaining({
+        stage: 'awaiting-confirmation',
+        property: {
+          id: owned.id,
+          slug: 'lekki-terrace',
+          title: 'Palm Estate Terrace',
+          location: 'Lekki, Lagos',
+          image: 'https://example.com/a.jpg',
+        },
+      }),
+    ]);
+  });
+
   it('rejects an inquiry on a listing the caller owns', async () => {
     const service = await createService({
       properties: {

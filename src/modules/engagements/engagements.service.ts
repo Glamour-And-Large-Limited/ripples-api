@@ -44,6 +44,18 @@ export type InspectionResponse = {
   updatedAt: string;
 };
 
+export type SeekerInspectionProperty = {
+  id: string;
+  slug: string;
+  title: string;
+  location: string;
+  image: string | null;
+};
+
+export type SeekerInspection = InspectionResponse & {
+  property: SeekerInspectionProperty;
+};
+
 export type OfferResponse = {
   id: string;
   propertyId: string;
@@ -191,12 +203,34 @@ export class EngagementsService {
     return toInspectionResponse(row);
   }
 
-  async listInspections(userId: string): Promise<InspectionResponse[]> {
+  async listInspections(userId: string): Promise<SeekerInspection[]> {
     const rows = await this.inspections.find({
       where: { userId },
       order: { createdAt: 'DESC' },
     });
-    return rows.map(toInspectionResponse);
+    if (rows.length === 0) return [];
+
+    const properties = await this.properties.find({
+      where: { id: In(rows.map((row) => row.propertyId)) },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        location: true,
+        images: true,
+      },
+    });
+    const propertyById = new Map(
+      properties.map((property) => [property.id, property]),
+    );
+
+    return rows.map((row) => ({
+      ...toInspectionResponse(row),
+      property: toSeekerInspectionProperty(
+        propertyById.get(row.propertyId),
+        row.propertyId,
+      ),
+    }));
   }
 
   async upsertOffer(
@@ -462,6 +496,28 @@ export class EngagementsService {
     const seekers = await this.seekersFor([{ userId }]);
     return seekers.get(userId)!;
   }
+}
+
+function toSeekerInspectionProperty(
+  property: Pick<Property, 'id' | 'slug' | 'title' | 'location' | 'images'> | undefined,
+  propertyId: string,
+): SeekerInspectionProperty {
+  if (!property) {
+    return {
+      id: propertyId,
+      slug: '',
+      title: 'Property',
+      location: '',
+      image: null,
+    };
+  }
+  return {
+    id: property.id,
+    slug: property.slug,
+    title: property.title,
+    location: property.location,
+    image: property.images[0] ?? null,
+  };
 }
 
 function toInboxProperty(property: Property): InboxProperty {
