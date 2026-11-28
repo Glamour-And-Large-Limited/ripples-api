@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
+import { MediaService } from '../media/media.service.js';
 import { formatPriceLabel } from '../properties/properties.service.js';
 import { Property } from '../properties/property.entity.js';
 import { User } from '../users/user.entity.js';
@@ -188,6 +189,7 @@ export class EngagementsService implements OnModuleInit {
     private readonly conversationMessages: Repository<PropertyConversationMessage>,
     @InjectDataSource()
     private readonly dataSource: DataSource,
+    private readonly media: MediaService,
   ) {}
 
   async onModuleInit() {
@@ -307,13 +309,18 @@ export class EngagementsService implements OnModuleInit {
       properties.map((property) => [property.id, property]),
     );
 
-    return rows.map((row) => ({
-      ...toInspectionResponse(row),
-      property: toSeekerInspectionProperty(
-        propertyById.get(row.propertyId),
-        row.propertyId,
-      ),
-    }));
+    return Promise.all(
+      rows.map(async (row) => {
+        const property = propertyById.get(row.propertyId);
+        return {
+          ...toInspectionResponse(row),
+          property: {
+            ...toSeekerInspectionProperty(property, row.propertyId),
+            image: await this.readableImage(property?.images[0]),
+          },
+        };
+      }),
+    );
   }
 
   async upsertOffer(
@@ -610,7 +617,7 @@ export class EngagementsService implements OnModuleInit {
           slug: property.slug,
           title: property.title,
           location: property.location,
-          image: property.images[0] ?? null,
+          image: await this.readableImage(property.images[0]),
           purpose: property.purpose,
           priceLabel: formatPriceLabel(property.price),
           paymentFrequency: property.paymentFrequency,
@@ -760,6 +767,11 @@ export class EngagementsService implements OnModuleInit {
     return new Map(
       ids.map((id) => [id, byId.get(id) ?? { id, name: 'Seeker', email: null }]),
     );
+  }
+
+  private async readableImage(image?: string | null) {
+    if (!image) return null;
+    return this.media.readableUrl(image);
   }
 
   private async seeker(userId: string): Promise<InboxSeeker> {

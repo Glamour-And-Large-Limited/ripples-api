@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { MediaModule } from '../media/media.module.js';
 import { Property } from '../properties/property.entity.js';
 import { User } from '../users/user.entity.js';
 import { EngagementsController } from './engagements.controller.js';
@@ -13,6 +14,7 @@ import { PropertyRentalApplication } from './rental-application.entity.js';
 
 @Module({
   imports: [
+    MediaModule,
     TypeOrmModule.forFeature([
       PropertyInquiry,
       PropertyConversation,

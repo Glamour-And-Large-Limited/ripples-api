@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { MediaService } from '../media/media.service.js';
 import { Property } from '../properties/property.entity.js';
 import { User } from '../users/user.entity.js';
 import { PropertyConversationMessage } from './conversation-message.entity.js';
@@ -220,6 +221,10 @@ async function createService(overrides: {
       {
         provide: DataSource,
         useValue: { query: async () => undefined },
+      },
+      {
+        provide: MediaService,
+        useValue: { readableUrl: async (value: string) => value },
       },
     ],
   }).compile();
