@@ -6,6 +6,7 @@ import { MediaService } from '../media/media.service.js';
 import { Property } from '../properties/property.entity.js';
 import { User } from '../users/user.entity.js';
 import { PropertyConversationMessage } from './conversation-message.entity.js';
+import { PropertyMessageReaction } from './message-reaction.entity.js';
 import { PropertyConversation } from './conversation.entity.js';
 import { EngagementsService } from './engagements.service.js';
 import { PropertyInquiry } from './inquiry.entity.js';
@@ -163,6 +164,30 @@ describe('EngagementsService inbox', () => {
       service.addConversationMessage('other-user', 'conversation-1', 'Hello'),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  it('rejects a reaction on someone else’s conversation', async () => {
+    const service = await createService({
+      conversations: {
+        findOneBy: async () => ({
+          id: 'conversation-1',
+          propertyId: 'property-1',
+          seekerUserId: 'seeker-1',
+        }),
+      },
+      properties: {
+        findOne: async () => ({ id: 'property-1', ownerUserId: 'owner-1' }),
+      },
+    });
+
+    await expect(
+      service.setMessageReaction(
+        'other-user',
+        'conversation-1',
+        '11111111-1111-4111-8111-111111111111',
+        '👍',
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });
 
 async function createService(overrides: {
@@ -174,6 +199,7 @@ async function createService(overrides: {
   users?: Record<string, unknown>;
   conversations?: Record<string, unknown>;
   messages?: Record<string, unknown>;
+  reactions?: Record<string, unknown>;
 }) {
   const repository = (methods: Record<string, unknown> = {}) => ({
     find: async () => [],
@@ -197,6 +223,10 @@ async function createService(overrides: {
       {
         provide: getRepositoryToken(PropertyConversationMessage),
         useValue: repository(overrides.messages),
+      },
+      {
+        provide: getRepositoryToken(PropertyMessageReaction),
+        useValue: repository(overrides.reactions),
       },
       {
         provide: getRepositoryToken(PropertyInspection),

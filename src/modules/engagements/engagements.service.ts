@@ -17,6 +17,10 @@ import type { CreateInspectionDto } from './create-inspection.dto.js';
 import type { CreateOfferDto } from './create-offer.dto.js';
 import type { CreateRentalApplicationDto } from './create-rental-application.dto.js';
 import { PropertyConversationMessage } from './conversation-message.entity.js';
+import {
+  PropertyMessageReaction,
+  type MessageReactionEmoji,
+} from './message-reaction.entity.js';
 import { PropertyConversation } from './conversation.entity.js';
 import { PropertyInquiry } from './inquiry.entity.js';
 import {
@@ -141,6 +145,9 @@ export type ConversationMessage = {
   body: string;
   mine: boolean;
   createdAt: string;
+  read: boolean;
+  reactions: { emoji: string; count: number; mine: boolean }[];
+  replyTo: { id: string; body: string; mine: boolean } | null;
 };
 
 export type ConversationThread = {
@@ -165,6 +172,7 @@ export type ConversationThread = {
   };
   lastMessage: string;
   updatedAt: string;
+  unread: boolean;
   messages: ConversationMessage[];
 };
 
@@ -187,6 +195,8 @@ export class EngagementsService implements OnModuleInit {
     private readonly conversations: Repository<PropertyConversation>,
     @InjectRepository(PropertyConversationMessage)
     private readonly conversationMessages: Repository<PropertyConversationMessage>,
+    @InjectRepository(PropertyMessageReaction)
+    private readonly reactions: Repository<PropertyMessageReaction>,
     @InjectDataSource()
     private readonly dataSource: DataSource,
     private readonly media: MediaService,
@@ -217,8 +227,26 @@ export class EngagementsService implements OnModuleInit {
       )
     `);
     await this.dataSource.query(`
+      ALTER TABLE property_conversation_messages
+      ADD COLUMN IF NOT EXISTS reply_to_message_id uuid
+    `);
+    await this.dataSource.query(`
+      ALTER TABLE property_conversation_messages
+      ADD COLUMN IF NOT EXISTS read_at timestamptz
+    `);
+    await this.dataSource.query(`
       CREATE INDEX IF NOT EXISTS idx_conversation_messages_conversation
       ON property_conversation_messages (conversation_id)
+    `);
+    await this.dataSource.query(`
+      CREATE TABLE IF NOT EXISTS property_message_reactions (
+        id uuid PRIMARY KEY,
+        message_id uuid NOT NULL REFERENCES property_conversation_messages(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL,
+        emoji text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (message_id, user_id)
+      )
     `);
   }
 
@@ -632,34 +660,86 @@ export class EngagementsService implements OnModuleInit {
         },
         lastMessage: last?.body ?? '',
         updatedAt: (last?.createdAt ?? thread.updatedAt).toISOString(),
-        messages: threadMessages.map((message) => ({
-          id: message.id,
-          body: message.body,
-          mine: message.senderUserId === userId,
-          createdAt: message.createdAt.toISOString(),
-        })),
+        unread: threadMessages.some(
+          (message) => message.senderUserId !== userId && !message.readAt,
+        ),
+        messages: await this.presentMessages(threadMessages, userId),
       });
     }
     return result;
   }
 
-  async addConversationMessage(userId: string, conversationId: string, body: string) {
+  async markConversationRead(userId: string, conversationId: string) {
+    await this.conversationForUser(userId, conversationId);
+    await this.conversationMessages
+      .createQueryBuilder()
+      .update()
+      .set({ readAt: () => 'now()' })
+      .where('conversation_id = :conversationId', { conversationId })
+      .andWhere('sender_user_id != :userId', { userId })
+      .andWhere('read_at IS NULL')
+      .execute();
+  }
+
+  async addConversationMessage(
+    userId: string,
+    conversationId: string,
+    body: string,
+    replyToMessageId?: string,
+  ) {
     const thread = await this.conversationForUser(userId, conversationId);
+    let reply: PropertyConversationMessage | null = null;
+    if (replyToMessageId) {
+      reply = await this.conversationMessages.findOneBy({
+        id: replyToMessageId,
+        conversationId: thread.id,
+      });
+      if (!reply) {
+        throw new NotFoundException('That message is not in this conversation');
+      }
+    }
     const message = await this.conversationMessages.save(
       this.conversationMessages.create({
         conversationId: thread.id,
         senderUserId: userId,
         body: body.trim(),
+        replyToMessageId: reply?.id ?? null,
       }),
     );
     thread.updatedAt = message.createdAt;
     await this.conversations.save(thread);
-    return {
-      id: message.id,
-      body: message.body,
-      mine: true,
-      createdAt: message.createdAt.toISOString(),
-    };
+    const presented = await this.presentMessages(
+      reply ? [reply, message] : [message],
+      userId,
+    );
+    return presented.find((item) => item.id === message.id) ?? presented[0];
+  }
+
+  async setMessageReaction(
+    userId: string,
+    conversationId: string,
+    messageId: string,
+    emoji: MessageReactionEmoji,
+  ) {
+    await this.conversationForUser(userId, conversationId);
+    const message = await this.conversationMessages.findOneBy({
+      id: messageId,
+      conversationId,
+    });
+    if (!message) throw new NotFoundException('Message not found');
+    const existing = await this.reactions.findOneBy({ messageId, userId });
+    if (existing?.emoji === emoji) {
+      await this.reactions.delete({ id: existing.id });
+    } else if (existing) {
+      existing.emoji = emoji;
+      await this.reactions.save(existing);
+    } else {
+      await this.reactions.save(
+        this.reactions.create({ messageId, userId, emoji }),
+      );
+    }
+    const [presented] = await this.presentMessages([message], userId);
+    return presented;
   }
 
   private async backfillConversations(userId: string) {
@@ -711,6 +791,57 @@ export class EngagementsService implements OnModuleInit {
       );
     }
     return thread;
+  }
+
+  private async presentMessages(
+    messages: PropertyConversationMessage[],
+    userId: string,
+  ): Promise<ConversationMessage[]> {
+    if (messages.length === 0) return [];
+    const reactions = await this.reactions.find({
+      where: { messageId: In(messages.map((message) => message.id)) },
+    });
+    const reactionsByMessage = new Map<string, PropertyMessageReaction[]>();
+    for (const reaction of reactions) {
+      const current = reactionsByMessage.get(reaction.messageId) ?? [];
+      current.push(reaction);
+      reactionsByMessage.set(reaction.messageId, current);
+    }
+    const messageById = new Map(messages.map((message) => [message.id, message]));
+    return messages.map((message) => {
+      const reply = message.replyToMessageId
+        ? messageById.get(message.replyToMessageId)
+        : undefined;
+      const grouped = new Map<
+        string,
+        { emoji: string; count: number; mine: boolean }
+      >();
+      for (const reaction of reactionsByMessage.get(message.id) ?? []) {
+        const current = grouped.get(reaction.emoji) ?? {
+          emoji: reaction.emoji,
+          count: 0,
+          mine: false,
+        };
+        current.count += 1;
+        if (reaction.userId === userId) current.mine = true;
+        grouped.set(reaction.emoji, current);
+      }
+      return {
+        id: message.id,
+        body: message.body,
+        mine: message.senderUserId === userId,
+        createdAt: message.createdAt.toISOString(),
+        read: Boolean(message.readAt),
+        reactions: [...grouped.values()],
+        replyTo: reply
+          ? {
+              id: reply.id,
+              body: reply.body,
+              mine: reply.senderUserId === userId,
+            }
+          : null,
+      };
+    });
   }
 
   private async conversationForUser(userId: string, conversationId: string) {

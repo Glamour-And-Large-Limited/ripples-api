@@ -12,6 +12,7 @@ import {
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { CreateConversationMessageDto } from './create-conversation-message.dto.js';
+import { CreateMessageReactionDto } from './create-message-reaction.dto.js';
 import { CreateInquiryDto } from './create-inquiry.dto.js';
 import { CreateInspectionDto } from './create-inspection.dto.js';
 import { CreateOfferDto } from './create-offer.dto.js';
@@ -41,6 +42,16 @@ export class EngagementsController {
     return { message: 'Conversations fetched successfully', data };
   }
 
+  @Post('conversations/:id/read')
+  @HttpCode(HttpStatus.OK)
+  async readConversation(
+    @CurrentUser() user: UserResponse,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.engagements.markConversationRead(user.id, id);
+    return { message: 'Conversation marked as read', data: { id } };
+  }
+
   @Post('conversations/:id/messages')
   @HttpCode(HttpStatus.CREATED)
   async createConversationMessage(
@@ -52,8 +63,25 @@ export class EngagementsController {
       user.id,
       id,
       input.body,
+      input.replyToMessageId,
     );
     return { message: 'Message sent successfully', data };
+  }
+
+  @Post('conversations/:id/messages/:messageId/reactions')
+  async reactToMessage(
+    @CurrentUser() user: UserResponse,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('messageId', ParseUUIDPipe) messageId: string,
+    @Body() input: CreateMessageReactionDto,
+  ) {
+    const data = await this.engagements.setMessageReaction(
+      user.id,
+      id,
+      messageId,
+      input.emoji,
+    );
+    return { message: 'Reaction saved', data };
   }
 
   @Patch('offers/:id')
