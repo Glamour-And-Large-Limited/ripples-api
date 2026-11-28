@@ -21,6 +21,8 @@ describe('AuthService', () => {
     phone: null as string | null,
     name: 'Ada Lovelace',
     location: null,
+    avatar: null,
+    avatarKey: null,
     notificationPreferences: {
       inquiries: false,
       inspections: false,
@@ -38,6 +40,8 @@ describe('AuthService', () => {
     phone: '+2348012345678',
     name: 'ripple_5678abcd',
     location: null,
+    avatar: null,
+    avatarKey: null,
     notificationPreferences: {
       inquiries: false,
       inspections: false,
