@@ -2,8 +2,10 @@ import { UnprocessableEntityException } from '@nestjs/common';
 import {
   isAllowedContentType,
   isOwnedListingPhoto,
+  isOwnedProfilePhoto,
   listingMediaKey,
   ownedImageKeys,
+  profileMediaKey,
 } from './media-key.js';
 
 const photoId = '11111111-1111-4111-8111-111111111111';
@@ -40,6 +42,28 @@ describe('listing media keys', () => {
         `media/listings/user-1/listing-photo/../${photoId}.jpg`,
       ),
     ).toBe(false);
+  });
+
+  it('keeps a profile photo under that user’s avatar prefix', () => {
+    expect(profileMediaKey('user-1', 'image/png', photoId)).toBe(
+      `media/profiles/user-1/avatar/${photoId}.png`,
+    );
+    expect(
+      isOwnedProfilePhoto(
+        'user-1',
+        `media/profiles/user-1/avatar/${photoId}.jpg`,
+      ),
+    ).toBe(true);
+    expect(
+      isOwnedProfilePhoto(
+        'user-1',
+        `media/profiles/user-2/avatar/${photoId}.jpg`,
+      ),
+    ).toBe(false);
+    expect(isAllowedContentType('profile-photo', 'image/webp')).toBe(true);
+    expect(isAllowedContentType('profile-photo', 'application/pdf')).toBe(
+      false,
+    );
   });
 
   it('rejects a listing image the caller does not own', () => {

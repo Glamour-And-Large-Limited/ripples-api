@@ -3,12 +3,16 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
+  UnprocessableEntityException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'node:crypto';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { isUniqueViolation } from '../../utils/is-unique-violation.js';
 import { normalizePhone } from '../../utils/normalize-phone.js';
+import { MediaService } from '../media/media.service.js';
+import { isOwnedProfilePhoto } from '../media/media-key.js';
 import type { CreateUserDto } from './create-user.dto.js';
 import type { UpdateUserDto } from './update-user.dto.js';
 import { User } from './user.entity.js';
@@ -25,6 +29,8 @@ export type UserResponse = {
   phone: string | null;
   name: string;
   location: string | null;
+  avatar: string | null;
+  avatarKey: string | null;
   notificationPreferences: NotificationPreferences;
   hasPassword: boolean;
   sessionVersion: number;
@@ -40,10 +46,18 @@ export type CreateAccountInput = {
 };
 
 @Injectable()
-export class UsersService {
+export class UsersService implements OnModuleInit {
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly media: MediaService,
   ) {}
+
+  async onModuleInit() {
+    await this.dataSource.query(
+      `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_key text`,
+    );
+  }
 
   async create(input: CreateUserDto): Promise<UserResponse> {
     return this.saveUser({
@@ -144,7 +158,7 @@ export class UsersService {
   }
 
   async findOne(id: string): Promise<UserResponse> {
-    return toUserResponse(await this.findUserWithPassword(id));
+    return this.withAvatar(toUserResponse(await this.findUserWithPassword(id)));
   }
 
   async findAuthAccount(id: string): Promise<User> {
@@ -174,6 +188,15 @@ export class UsersService {
     }
     if (input.location !== undefined) {
       user.location = input.location.trim() || null;
+    }
+    if (input.avatarKey !== undefined) {
+      const avatarKey = input.avatarKey?.trim() || null;
+      if (avatarKey && !isOwnedProfilePhoto(id, avatarKey)) {
+        throw new UnprocessableEntityException(
+          'Profile photo must be a photo you uploaded.',
+        );
+      }
+      user.avatarKey = avatarKey;
     }
     if (input.notificationPreferences) {
       const preferences = input.notificationPreferences;
@@ -283,6 +306,14 @@ export class UsersService {
     }
   }
 
+  private async withAvatar(user: UserResponse): Promise<UserResponse> {
+    if (!user.avatarKey) return user;
+    return {
+      ...user,
+      avatar: await this.media.readableUrl(user.avatarKey),
+    };
+  }
+
   private async findUser(id: string): Promise<User> {
     const user = await this.users.findOneBy({ id });
     if (!user) {
@@ -323,6 +354,8 @@ export function toUserResponse(user: User): UserResponse {
     phone: user.phone,
     name: user.name,
     location: user.location ?? null,
+    avatar: null,
+    avatarKey: user.avatarKey ?? null,
     notificationPreferences: {
       inquiries: user.notifyInquiries ?? false,
       inspections: user.notifyInspections ?? false,

@@ -49,6 +49,12 @@ export class UpdateUserDto {
   @MaxLength(120)
   location?: string;
 
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  avatarKey?: string | null;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => NotificationPreferencesDto)

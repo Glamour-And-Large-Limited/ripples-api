@@ -19,6 +19,8 @@ describe('toUserResponse', () => {
       phone: '+2348012345678',
       name: 'Ada Lovelace',
       location: null,
+      avatar: null,
+      avatarKey: null,
       notificationPreferences: {
         inquiries: false,
         inspections: false,

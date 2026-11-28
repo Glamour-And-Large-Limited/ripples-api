@@ -32,6 +32,17 @@ describe('MediaService', () => {
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
+  it('rejects a profile photo larger than 5 MB', async () => {
+    await expect(
+      service.createUpload('user-1', {
+        purpose: 'profile-photo',
+        contentType: 'image/jpeg',
+        fileName: 'avatar.jpg',
+        byteSize: 5 * 1024 * 1024 + 1,
+      }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
+
   it('leaves local image paths unchanged when signing is unavailable', async () => {
     await expect(
       service.readableUrl('/images/design-system/home-property-01.png'),

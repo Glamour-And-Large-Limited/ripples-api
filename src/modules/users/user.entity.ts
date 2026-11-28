@@ -45,6 +45,9 @@ export class User {
   @Column({ type: 'text', nullable: true, transformer: trim })
   location: string | null;
 
+  @Column({ name: 'avatar_key', type: 'text', nullable: true })
+  avatarKey: string | null;
+
   @Column({ name: 'notify_inquiries', type: 'boolean', default: false })
   notifyInquiries: boolean;
 

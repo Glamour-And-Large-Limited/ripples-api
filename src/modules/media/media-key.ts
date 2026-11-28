@@ -5,14 +5,17 @@ export const MEDIA_PURPOSES = [
   'floor-plan',
   'identity-document',
   'ownership-document',
+  'profile-photo',
 ] as const;
 
 export type MediaPurpose = (typeof MEDIA_PURPOSES)[number];
 
 export const MAX_MEDIA_BYTES = 50 * 1024 * 1024;
+export const PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 const allowedTypes: Record<MediaPurpose, readonly string[]> = {
   'listing-photo': ['image/jpeg', 'image/png', 'image/webp'],
+  'profile-photo': ['image/jpeg', 'image/png', 'image/webp'],
   'floor-plan': ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
   'identity-document': ['image/jpeg', 'image/png', 'application/pdf'],
   'ownership-document': ['image/jpeg', 'image/png', 'application/pdf'],
@@ -43,6 +46,25 @@ export function listingMediaKey(
     throw new UnprocessableEntityException('This file type is not allowed.');
   }
   return `media/listings/${userId}/${purpose}/${id}${extension}`;
+}
+
+export function profileMediaKey(
+  userId: string,
+  contentType: string,
+  id: string,
+): string {
+  const extension = extensions[contentType];
+  if (!extension || extension === '.pdf') {
+    throw new UnprocessableEntityException('This file type is not allowed.');
+  }
+  return `media/profiles/${userId}/avatar/${id}${extension}`;
+}
+
+export function isOwnedProfilePhoto(userId: string, key: string): boolean {
+  const prefix = `media/profiles/${userId}/avatar/`;
+  if (!key.startsWith(prefix)) return false;
+  const rest = key.slice(prefix.length);
+  return /^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(rest);
 }
 
 export function isOwnedListingPhoto(userId: string, key: string): boolean {

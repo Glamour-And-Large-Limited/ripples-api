@@ -16,6 +16,8 @@ import {
   isAllowedContentType,
   listingMediaKey,
   MAX_MEDIA_BYTES,
+  PROFILE_PHOTO_MAX_BYTES,
+  profileMediaKey,
 } from './media-key.js';
 
 const uploadTtlSeconds = 300;
@@ -31,19 +33,24 @@ export class MediaService {
     if (!isAllowedContentType(input.purpose, input.contentType)) {
       throw new UnprocessableEntityException('This file type is not allowed.');
     }
-    if (input.byteSize > MAX_MEDIA_BYTES) {
+    const maxBytes =
+      input.purpose === 'profile-photo'
+        ? PROFILE_PHOTO_MAX_BYTES
+        : MAX_MEDIA_BYTES;
+    if (input.byteSize > maxBytes) {
       throw new UnprocessableEntityException(
-        'Each file must be 50 MB or smaller.',
+        input.purpose === 'profile-photo'
+          ? 'Profile photos must be 5 MB or smaller.'
+          : 'Each file must be 50 MB or smaller.',
       );
     }
 
     const bucket = this.bucket();
-    const key = listingMediaKey(
-      userId,
-      input.purpose,
-      input.contentType,
-      randomUUID(),
-    );
+    const id = randomUUID();
+    const key =
+      input.purpose === 'profile-photo'
+        ? profileMediaKey(userId, input.contentType, id)
+        : listingMediaKey(userId, input.purpose, input.contentType, id);
     const uploadUrl = await getSignedUrl(
       this.s3(),
       new PutObjectCommand({
