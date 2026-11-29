@@ -87,6 +87,22 @@ describe('toPropertyResponse', () => {
         submission: {
           verifyDetails: { email: 'ada@example.com' },
           amenities: { amenities: 'Backup power, Water supply' },
+          pricing: {
+            paymentStructure: 'Installments',
+            possessionTerms: 'On an agreed date',
+            occupancyStatus: 'Tenant occupied',
+            installmentPayment: 'Available',
+            serviceCharge: '150000',
+            partnerFeePercentage: '5',
+          },
+          availability: {
+            propertyRules: 'Pets allowed, Smoking allowed',
+            customRules: 'Quiet hours after 10pm',
+            considerations: 'Near a busy road, Backup generator on site',
+            additionalInformation: 'The street is quiet after 9pm.',
+            minimumLeasePeriod: '1 year',
+            renewalTerms: 'Subject to agreement',
+          },
         },
       }),
     );
@@ -94,6 +110,38 @@ describe('toPropertyResponse', () => {
     expect(response).not.toHaveProperty('submission');
     expect(response).not.toHaveProperty('ownerUserId');
     expect(response.amenities).toEqual(['Backup power', 'Water supply']);
+    expect(response.houseRules).toEqual([
+      'Pets allowed',
+      'Smoking allowed',
+      'Quiet hours after 10pm',
+    ]);
+
+    const unitRules = toPropertyResponse(
+      property({
+        submission: {
+          propertyDetails: { propertyRules: 'Visitor restrictions' },
+        },
+      }),
+    );
+    expect(unitRules.houseRules).toEqual(['Visitor restrictions']);
+    expect(response.considerations).toEqual([
+      'Near a busy road',
+      'Backup generator on site',
+    ]);
+    expect(response.additionalInformation).toBe(
+      'The street is quiet after 9pm.',
+    );
+    expect(response.terms).toEqual({
+      paymentStructure: 'Installments',
+      possessionTerms: 'On an agreed date',
+      occupancyStatus: 'Tenant occupied',
+      installmentPayment: 'Available',
+      serviceCharge: '150000',
+      partnerFeePercentage: '5',
+      minimumLeasePeriod: '1 year',
+      renewalTerms: 'Subject to agreement',
+    });
+    expect(unitRules).not.toHaveProperty('terms');
   });
 });
 

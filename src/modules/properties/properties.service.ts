@@ -70,6 +70,28 @@ export type PropertyResponse = {
   negotiable: boolean;
   recommendedReason?: string;
   amenities?: string[];
+  houseRules?: string[];
+  considerations?: string[];
+  additionalInformation?: string;
+  terms?: ListingTerms;
+};
+
+export type ListingTerms = {
+  paymentStructure?: string;
+  possessionTerms?: string;
+  occupancyStatus?: string;
+  installmentPayment?: string;
+  additionalCharges?: string;
+  serviceCharge?: string;
+  serviceChargeFrequency?: string;
+  partnerFeePercentage?: string;
+  legalFeePercentage?: string;
+  cautionFee?: string;
+  cautionFeeRefundable?: string;
+  minimumLeasePeriod?: string;
+  renewalTerms?: string;
+  noticePeriod?: string;
+  availableMoveIn?: string;
 };
 
 export type OwnedPropertyResponse = PropertyResponse & {
@@ -492,7 +514,9 @@ export function toPropertyResponse(property: Property): PropertyResponse {
     ...optional('landArea', property.landArea),
     ...optional('parkingSpaces', property.parkingSpaces),
     condition: property.condition,
-    furnishing: property.furnishing,
+    furnishing:
+      property.submission?.propertyDetails?.furnishingStatus?.trim() ||
+      property.furnishing,
     ...optional('listingKind', property.listingKind),
     ...optional('yearBuilt', property.yearBuilt),
     images: property.images,
@@ -507,19 +531,98 @@ export function toPropertyResponse(property: Property): PropertyResponse {
     negotiable: property.negotiable,
     ...optional('recommendedReason', property.recommendedReason),
     ...optional('amenities', savedAmenityNames(property.submission)),
+    ...optional('houseRules', savedHouseRules(property.submission)),
+    ...optional('considerations', savedConsiderations(property.submission)),
+    ...optional(
+      'additionalInformation',
+      savedAdditionalInformation(property.submission),
+    ),
+    ...optional('terms', savedListingTerms(property.submission)),
   };
 }
 
-function savedAmenityNames(
-  submission: Property['submission'],
-): string[] | undefined {
-  const raw = submission?.amenities?.amenities;
+function savedList(raw: string | undefined): string[] | undefined {
   if (!raw?.trim()) return undefined;
   const names = raw
     .split(',')
     .map((name) => name.trim())
     .filter(Boolean);
   return names.length > 0 ? names : undefined;
+}
+
+function savedAmenityNames(
+  submission: Property['submission'],
+): string[] | undefined {
+  return savedList(submission?.amenities?.amenities);
+}
+
+function savedHouseRules(
+  submission: Property['submission'],
+): string[] | undefined {
+  const rules = [submission?.availability, submission?.propertyDetails].flatMap(
+    (section) => [
+      ...(savedList(section?.propertyRules) ?? []),
+      ...(savedList(section?.customRules) ?? []),
+    ],
+  );
+  const unique = [...new Set(rules)];
+  return unique.length > 0 ? unique : undefined;
+}
+
+function savedConsiderations(
+  submission: Property['submission'],
+): string[] | undefined {
+  const items = [submission?.availability, submission?.propertyDetails].flatMap(
+    (section) => savedList(section?.considerations) ?? [],
+  );
+  const unique = [...new Set(items)];
+  return unique.length > 0 ? unique : undefined;
+}
+
+function savedAdditionalInformation(
+  submission: Property['submission'],
+): string | undefined {
+  const note = [
+    submission?.availability?.additionalInformation,
+    submission?.propertyDetails?.additionalInformation,
+  ].find((value) => value?.trim());
+  return note?.trim() || undefined;
+}
+
+const listingTermKeys = [
+  'paymentStructure',
+  'possessionTerms',
+  'occupancyStatus',
+  'installmentPayment',
+  'additionalCharges',
+  'serviceCharge',
+  'serviceChargeFrequency',
+  'partnerFeePercentage',
+  'legalFeePercentage',
+  'cautionFee',
+  'cautionFeeRefundable',
+  'minimumLeasePeriod',
+  'renewalTerms',
+  'noticePeriod',
+  'availableMoveIn',
+] as const satisfies ReadonlyArray<keyof ListingTerms>;
+
+function savedListingTerms(
+  submission: Property['submission'],
+): ListingTerms | undefined {
+  const sections = [
+    submission?.pricing,
+    submission?.availability,
+    submission?.propertyDetails,
+  ];
+  const terms: ListingTerms = {};
+  for (const key of listingTermKeys) {
+    const value = sections
+      .map((section) => section?.[key]?.trim())
+      .find((item) => item);
+    if (value) terms[key] = value;
+  }
+  return Object.keys(terms).length > 0 ? terms : undefined;
 }
 
 const propertyKinds = {
