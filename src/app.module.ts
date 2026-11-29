@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AmenitiesModule } from './modules/amenities/amenities.module.js';
+import { DevelopmentsModule } from './modules/developments/developments.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { AppConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -32,6 +33,7 @@ import { UsersModule } from './modules/users/users.module.js';
     ListingCatalogModule,
     AmenitiesModule,
     PropertiesModule,
+    DevelopmentsModule,
   ],
 })
 export class AppModule {}

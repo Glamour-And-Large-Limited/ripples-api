@@ -45,6 +45,7 @@ function property(overrides: Partial<Property> = {}): Property {
     negotiable: firstSeed.negotiable,
     recommendedReason: firstSeed.recommendedReason ?? null,
     ownerUserId: null,
+    developmentId: null,
     listingKind: null,
     partnerType: null,
     submission: null,

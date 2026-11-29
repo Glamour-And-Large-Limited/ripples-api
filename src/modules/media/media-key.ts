@@ -84,3 +84,29 @@ export function ownedImageKeys(userId: string, keys: string[]): string[] {
   }
   return keys;
 }
+
+const ownedDocumentRules = [
+  ['floor-plan', 'jpg|png|webp|pdf'],
+  ['ownership-document', 'jpg|png|pdf'],
+] as const;
+
+export function isOwnedListingDocument(userId: string, key: string): boolean {
+  return ownedDocumentRules.some(([purpose, extensions]) => {
+    const prefix = `media/listings/${userId}/${purpose}/`;
+    if (!key.startsWith(prefix)) return false;
+    return new RegExp(`^[0-9a-f-]{36}\\.(${extensions})$`).test(
+      key.slice(prefix.length),
+    );
+  });
+}
+
+export function ownedDocumentKeys(userId: string, keys: string[]): string[] {
+  for (const key of keys) {
+    if (!isOwnedListingDocument(userId, key)) {
+      throw new UnprocessableEntityException(
+        'Documents must be files you uploaded.',
+      );
+    }
+  }
+  return keys;
+}

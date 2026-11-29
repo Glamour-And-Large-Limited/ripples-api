@@ -116,6 +116,10 @@ export class Property {
   @Column({ name: 'owner_user_id', type: 'uuid', nullable: true })
   ownerUserId: string | null;
 
+  @Index()
+  @Column({ name: 'development_id', type: 'uuid', nullable: true })
+  developmentId: string | null;
+
   @Column({ name: 'listing_kind', type: 'text', nullable: true })
   listingKind: ListingKind | null;
 
