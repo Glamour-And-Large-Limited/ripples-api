@@ -77,6 +77,16 @@ export class PropertiesController {
   }
 
   @ApiBearerAuth('access-token')
+  @Get('me/listings/:slug')
+  async findMine(
+    @CurrentUser() user: UserResponse,
+    @Param('slug') slug: string,
+  ) {
+    const data = await this.properties.findOwnedBySlug(user.id, slug);
+    return { message: 'Listing fetched successfully', data };
+  }
+
+  @ApiBearerAuth('access-token')
   @Delete('properties/:slug')
   async remove(@CurrentUser() user: UserResponse, @Param('slug') slug: string) {
     await this.properties.deleteListing(user.id, slug);

@@ -18,7 +18,11 @@ import { ownedImageKeys } from '../media/media-key.js';
 import { CreateListingDto } from './create-listing.dto.js';
 import { PropertyCatalogQueryDto } from './property-catalog.query.js';
 import { PROPERTY_SEEDS, type PropertySeed } from './properties.seed.js';
-import { Property, type PropertyKind } from './property.entity.js';
+import {
+  Property,
+  type ListingSubmission,
+  type PropertyKind,
+} from './property.entity.js';
 import { SavedProperty } from './saved-property.entity.js';
 
 export type PropertyResponse = {
@@ -41,6 +45,7 @@ export type PropertyResponse = {
   parkingSpaces?: number;
   condition: string;
   furnishing: string;
+  listingKind?: Property['listingKind'];
   yearBuilt?: number;
   images: string[];
   imageKeys?: string[];
@@ -65,6 +70,11 @@ export type PropertyResponse = {
   negotiable: boolean;
   recommendedReason?: string;
   amenities?: string[];
+};
+
+export type OwnedPropertyResponse = PropertyResponse & {
+  partnerType?: Property['partnerType'];
+  submission: ListingSubmission;
 };
 
 type Poster = {
@@ -163,6 +173,27 @@ export class PropertiesService implements OnModuleInit {
       row,
       row.ownerUserId ? (names.get(row.ownerUserId) ?? null) : null,
     );
+  }
+
+  async findOwnedBySlug(
+    userId: string,
+    slug: string,
+  ): Promise<OwnedPropertyResponse> {
+    const row = await this.properties.findOne({ where: { slug } });
+    if (!row) throw new NotFoundException('Property not found');
+    if (!row.ownerUserId || row.ownerUserId !== userId) {
+      throw new ForbiddenException('You cannot edit this listing');
+    }
+    const names = await this.posterNames([row]);
+    const presented = await this.present(
+      row,
+      row.ownerUserId ? (names.get(row.ownerUserId) ?? null) : null,
+    );
+    return {
+      ...presented,
+      ...optional('partnerType', row.partnerType),
+      submission: row.submission ?? {},
+    };
   }
 
   async listMine(userId: string): Promise<PropertyResponse[]> {
@@ -462,6 +493,7 @@ export function toPropertyResponse(property: Property): PropertyResponse {
     ...optional('parkingSpaces', property.parkingSpaces),
     condition: property.condition,
     furnishing: property.furnishing,
+    ...optional('listingKind', property.listingKind),
     ...optional('yearBuilt', property.yearBuilt),
     images: property.images,
     verification: property.verification,

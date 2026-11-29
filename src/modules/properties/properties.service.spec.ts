@@ -335,6 +335,7 @@ describe('PropertiesService listings', () => {
     expect(created.verification).toBe('pending');
     expect(created.partnerVerified).toBe(false);
     expect(created.furnishing).toBe('Furnished');
+    expect(created.listingKind).toBe('development');
     expect(created.images).toEqual([]);
     expect(created.postedAgo).toBe('Just now');
     expect(created.titleDocument).toBe('deed.pdf');
@@ -505,6 +506,43 @@ describe('PropertiesService listings', () => {
 
     await expect(
       service.updateListing('other-user', 'property-1', listingInput()),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('returns the saved wizard answers to the listing owner', async () => {
+    const service = createService({
+      properties: {
+        findOne: async () =>
+          property({
+            ownerUserId: 'owner-1',
+            slug: 'palm-estate',
+            partnerType: 'developer',
+            listingKind: 'development',
+            submission: listingInput().submission,
+          }),
+      },
+    });
+
+    const owned = await service.findOwnedBySlug('owner-1', 'palm-estate');
+
+    expect(owned.submission).toEqual(listingInput().submission);
+    expect(owned.partnerType).toBe('developer');
+    expect(owned.listingKind).toBe('development');
+  });
+
+  it('hides the wizard answers from someone who does not own the listing', async () => {
+    const service = createService({
+      properties: {
+        findOne: async () =>
+          property({
+            ownerUserId: 'owner-1',
+            submission: listingInput().submission,
+          }),
+      },
+    });
+
+    await expect(
+      service.findOwnedBySlug('other-user', 'property-1'),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
