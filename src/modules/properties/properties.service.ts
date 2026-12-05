@@ -456,7 +456,7 @@ export class PropertiesService implements OnModuleInit {
         ? {
             partner: {
               id: row.ownerUserId,
-              name: resolved?.name?.trim() || 'Ripples partner',
+              name: resolved?.name?.trim() || 'Ojilla partner',
               verified: row.partnerVerified,
               listingCount: count,
               avatar: resolved?.avatar ?? null,

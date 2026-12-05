@@ -22,8 +22,8 @@ export class SesEmailSender implements EmailSender {
   async sendOtp(email: string, code: string): Promise<void> {
     await this.send({
       to: email,
-      subject: 'Your Ripples verification code',
-      text: `Your Ripples verification code is ${code}. It expires in a few minutes.`,
+      subject: 'Your Ojilla verification code',
+      text: `Your Ojilla verification code is ${code}. It expires in a few minutes.`,
     });
   }
 }

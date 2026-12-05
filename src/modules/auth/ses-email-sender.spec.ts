@@ -16,8 +16,8 @@ describe('SES email sender', () => {
     expect(sent).toEqual([
       {
         to: 'ada@example.com',
-        subject: 'Your Ripples verification code',
-        text: 'Your Ripples verification code is 123456. It expires in a few minutes.',
+        subject: 'Your Ojilla verification code',
+        text: 'Your Ojilla verification code is 123456. It expires in a few minutes.',
       },
     ]);
   });

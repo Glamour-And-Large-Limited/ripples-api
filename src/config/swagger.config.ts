@@ -3,8 +3,8 @@ import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 
 export const SWAGGER_CONFIG = new DocumentBuilder()
-  .setTitle('Ripples API')
-  .setDescription('HTTP API documentation for the Ripples platform.')
+  .setTitle('Ojilla API')
+  .setDescription('HTTP API documentation for the Ojilla platform.')
   .setVersion('1.0')
   .addBearerAuth(
     {
