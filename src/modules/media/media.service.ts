@@ -22,6 +22,12 @@ import {
 
 const uploadTtlSeconds = 300;
 const readTtlSeconds = 60 * 60;
+const creatorMediaKey =
+  /^media\/listings\/[0-9a-f-]{36}\/creator-media\/[0-9a-f-]{36}\.(mp4|webm|jpg|png|webp)$/;
+
+function isCreatorMediaKey(value: string) {
+  return creatorMediaKey.test(value);
+}
 
 @Injectable()
 export class MediaService {
@@ -67,6 +73,15 @@ export class MediaService {
       uploadUrl,
       headers: { 'Content-Type': input.contentType },
     };
+  }
+
+  async readableUrls(keys: string[]) {
+    const urls: Record<string, string> = {};
+    for (const key of [...new Set(keys)].slice(0, 40)) {
+      if (!isCreatorMediaKey(key)) continue;
+      urls[key] = await this.readableUrl(key);
+    }
+    return urls;
   }
 
   async readableUrl(value: string): Promise<string> {

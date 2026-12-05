@@ -1,5 +1,14 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
+import { Public } from '../../utils/decorators/public.decorator.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { UserResponse } from '../users/users.service.js';
 import { CreateUploadDto } from './create-upload.dto.js';
@@ -18,5 +27,13 @@ export class MediaController {
   ) {
     const data = await this.media.createUpload(user.id, input);
     return { message: 'Upload URL created', data };
+  }
+
+  @Public()
+  @Get('reads')
+  async reads(@Query('key') key?: string | string[]) {
+    const keys = (Array.isArray(key) ? key : key ? [key] : []).slice(0, 40);
+    const data = await this.media.readableUrls(keys);
+    return { message: 'Media URLs created', data };
   }
 }

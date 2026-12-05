@@ -6,6 +6,7 @@ export const MEDIA_PURPOSES = [
   'identity-document',
   'ownership-document',
   'profile-photo',
+  'creator-media',
 ] as const;
 
 export type MediaPurpose = (typeof MEDIA_PURPOSES)[number];
@@ -19,6 +20,13 @@ const allowedTypes: Record<MediaPurpose, readonly string[]> = {
   'floor-plan': ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
   'identity-document': ['image/jpeg', 'image/png', 'application/pdf'],
   'ownership-document': ['image/jpeg', 'image/png', 'application/pdf'],
+  'creator-media': [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'video/mp4',
+    'video/webm',
+  ],
 };
 
 const extensions: Record<string, string> = {
@@ -26,6 +34,8 @@ const extensions: Record<string, string> = {
   'image/png': '.png',
   'image/webp': '.webp',
   'application/pdf': '.pdf',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
 };
 
 export function isAllowedContentType(
